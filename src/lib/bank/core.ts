@@ -45,7 +45,7 @@ export type Group = {
   members: Member[];
   created: number;
 };
-export type Rule = { to: string; mode: "pct" | "fixed"; value: number };
+export type Rule = { to: string; mode: "pct" | "fixed"; value: number; group?: string | undefined };
 export type Router = {
   id: string;
   no: string;
@@ -263,18 +263,32 @@ export function ruleActive(s: Bank, rt: Pick<Router, "owner">, rule: Rule) {
 
 export type SplitPart = { to: string; amount: number; why: string; rest?: boolean };
 
-// Splits an amount arriving at a router, rule by rule in order. A percentage
-// is taken of what is still left after the rules above it, rounded down; a
-// fixed amount is capped by what is left; the remainder goes to `rest`.
+// Adjacent rules with the same group share a percentage base. Ungrouped rules
+// each start a new stage, preserving the behaviour of existing saved routers.
+export function ruleGroups(rules: Rule[]): Rule[][] {
+  const groups: Rule[][] = [];
+  for (const rule of rules) {
+    const last = groups.at(-1);
+    if (rule.group && last?.[0]?.group === rule.group) last.push(rule);
+    else groups.push([rule]);
+  }
+  return groups;
+}
+
+// Percentages use the remainder at the start of their group, rounded down.
+// Each allocation is still capped by the actual unspent amount.
 export function splitPlan(s: Bank, rt: Pick<Router, "owner" | "rules" | "rest">, amount: number): SplitPart[] {
   let left = amount;
   const out: SplitPart[] = [];
-  for (const rule of rt.rules) {
-    if (!rule.to || !ruleActive(s, rt, rule)) continue;
-    const a = Math.min(rule.mode === "pct" ? Math.floor((left * rule.value) / 100) : rule.value, left);
-    if (a <= 0) continue;
-    out.push({ to: rule.to, amount: a, why: rule.mode === "pct" ? `${rule.value}% of ${won(left)}` : `Fixed ${won(rule.value)} rule` });
-    left -= a;
+  for (const group of ruleGroups(rt.rules)) {
+    const base = left;
+    for (const rule of group) {
+      if (!rule.to || !ruleActive(s, rt, rule)) continue;
+      const a = Math.min(rule.mode === "pct" ? Math.floor((base * rule.value) / 100) : rule.value, left);
+      if (a <= 0) continue;
+      out.push({ to: rule.to, amount: a, why: rule.mode === "pct" ? `${rule.value}% of ${won(base)}` : `Fixed ${won(rule.value)} rule` });
+      left -= a;
+    }
   }
   if (left > 0 && rt.rest) out.push({ to: rt.rest, amount: left, why: "Remainder", rest: true });
   return out;
@@ -645,7 +659,10 @@ export class View {
     if (!rt) return "";
     const i = rt.rules.findIndex((x) => x.to === id);
     const r = rt.rules[i];
-    if (r) return r.mode === "pct" ? `${r.value}% of ${i ? "what’s left of " : ""}your income` : `${won(r.value)} per income`;
+    if (r) {
+      const stage = ruleGroups(rt.rules).findIndex((group) => group.includes(r));
+      return r.mode === "pct" ? `${r.value}% of ${stage > 0 ? "what’s left of " : ""}your income` : `${won(r.value)} per income`;
+    }
     return rt.rest === id ? "Router remainder" : "";
   };
 

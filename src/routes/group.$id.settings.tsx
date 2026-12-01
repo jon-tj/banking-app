@@ -2,7 +2,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Avatar, BackLink, Icon, Missing } from "@/components/bank/ui";
-import { ROLES, VIS, VIS_KEYS, fmtTime, isActive, won } from "@/lib/bank/core";
+import { ROLES, VIS, VIS_KEYS, fmtTime, isActive, ruleGroups, won } from "@/lib/bank/core";
 import { pageHead } from "@/lib/bank/search";
 import { useAct, useAuthed } from "@/lib/bank/store";
 
@@ -170,7 +170,7 @@ function SettingsPage() {
           <>
             <p><strong className="mono">{rt.no}</strong> <span className="muted small">— members pay here, and the amount is split:</span></p>
             <ul className="hr-rules light">
-              {rt.rules.map((r, i) => <li key={i}>{r.mode === "pct" ? r.value + "%" : won(r.value)} → {v.acct(r.to)?.name}</li>)}
+              {ruleGroups(rt.rules).flatMap((group, i) => group.map((r, j) => <li key={`${i}-${j}`}>Group {i + 1}{group.length > 1 ? ` · ${j + 1}` : ""}: {r.mode === "pct" ? r.value + "%" : won(r.value)} → {v.acct(r.to)?.name}</li>))}
               <li>Rest → {v.acct(rt.rest)?.name}</li>
             </ul>
             <Link className="btn" to="/group/$id/router" params={{ id: g.id }}>{owner ? "Edit split rules" : "View split rules"}</Link>

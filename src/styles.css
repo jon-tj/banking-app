@@ -565,6 +565,10 @@
   .router-intro p { max-width: 34em; }
   .acct-head.t-router + .two-col { margin-top: 16px; }
   .rule-list { display: flex; flex-direction: column; gap: 10px; }
+  .rule-entry { min-width: 0; }
+  .rule-group-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; min-height: 32px; margin-bottom: 4px; }
+  .rule-group-toggle { font-size: .75rem; padding: 5px 8px; }
+  .rule.grouped { border-left: 3px solid var(--router); }
   .rule { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 130px auto; gap: 8px; align-items: center; padding: 8px; border-radius: 14px; background: oklch(0.984 0.003 247.9); border: 1px solid var(--line); }
   .rule select, .rule input { padding: 9px 11px; }
   .rule select { padding-right: 34px; }

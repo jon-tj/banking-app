@@ -154,6 +154,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 | **Business rules** | DR-05, Table II |
 
 **Acceptance criteria**
+- **AC-05.9** Adjacent rules can be grouped. All percentages within a group use the remainder at that group's start; the next group uses what that group leaves. For ₩100,000, grouped rules of 20% and 30% send ₩20,000 and ₩30,000, followed by a separate 10% rule sending ₩5,000; ₩45,000 remains. Allocations are capped by available funds, and existing ungrouped rules remain sequential.
 - **AC-05.1** With the rules 30 % → Our home and ₩200,000 → Rainy day, and remainder Everyday, the preview for ₩3,400,000 shows:
   - Our home ₩1,020,000;
   - Rainy day ₩200,000;

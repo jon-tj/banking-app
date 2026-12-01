@@ -245,7 +245,7 @@ export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], r
   const kept = new Set(rt.rules.map((r) => r.to));
   if (rulesIn.some((r) => !targets.includes(r.to) && !kept.has(r.to))) return "A rule points to an account you can’t send to.";
   if (!rests.includes(rest)) return rt.group ? "The remainder must go to one of the group’s accounts." : "The remainder must go to one of your personal accounts.";
-  rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value }));
+  rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value, ...(r.group ? { group: r.group } : {}) }));
   rt.rest = rest;
   log(s, uid, rt.group ? "Changed the group number’s split rules" : "Changed router rules", rt.group);
   return "";

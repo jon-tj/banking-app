@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import { digits, fmtMoney, fmtTime, ruleActive, won, type Router, type Rule, type Target, type View } from "@/lib/bank/core";
+import { digits, fmtMoney, fmtTime, ruleActive, ruleGroups, won, type Router, type Rule, type Target, type View } from "@/lib/bank/core";
 import { toast, useAct } from "@/lib/bank/store";
 
 import { Icon, MoneyInput, SplitPreview } from "./ui";
@@ -20,10 +20,37 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
     setDraft((d) => {
       const moved = d.rules[from];
       if (!moved || to < 0 || to >= d.rules.length) return d;
-      const rules = d.rules.filter((_, j) => j !== from);
-      rules.splice(to, 0, moved);
-      return { ...d, rules };
+      const groups = ruleGroups(d.rules);
+      const source = groups.findIndex((g) => g.includes(moved));
+      const targetRule = d.rules[to];
+      const target = groups.findIndex((g) => targetRule && g.includes(targetRule));
+      const members = groups[source];
+      if (!members || target < 0) return d;
+      if (source === target) {
+        const rules = [...d.rules];
+        rules.splice(from, 1);
+        rules.splice(to, 0, moved);
+        return { ...d, rules };
+      }
+      groups.splice(source, 1);
+      groups.splice(target, 0, members);
+      return { ...d, rules: groups.flat() };
     });
+
+  const regroup = (i: number) => setDraft((d) => {
+    const current = d.rules[i];
+    const previous = d.rules[i - 1];
+    if (!current || !previous) return d;
+    const groups = ruleGroups(d.rules);
+    const members = groups.find((g) => g.includes(current));
+    const prior = groups.find((g) => g.includes(previous));
+    if (!members || !prior) return d;
+    const joined = !!current.group && current.group === previous.group;
+    const affected = joined ? members.slice(members.indexOf(current)) : [...prior, ...members];
+    const group = joined ? crypto.randomUUID() : previous.group || crypto.randomUUID();
+    return { ...d, rules: d.rules.map((r) => affected.includes(r) ? { ...r, group } : r) };
+  });
+  const groups = ruleGroups(draft.rules);
 
   const opts = (sel: string, includeEmpty: boolean, list: Target[]) => (
     <>
@@ -38,9 +65,10 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
     ev.preventDefault();
     if (draft.rules.some((r) => !r.to)) return toast("Choose an account for every rule.", "error");
     if (draft.rules.some((r) => r.value <= 0)) return toast("Every rule needs a value above zero.", "error");
-    const takesAll = draft.rules.slice(0, -1).some((r) => r.mode === "pct" && r.value >= 100);
+    const takesAll = groups.some((group) => group.reduce((sum, r) => sum + (r.mode === "pct" ? r.value : 0), 0) > 100)
+      || draft.rules.slice(0, -1).some((r) => r.mode === "pct" && r.value >= 100);
     void act("saveRouter", [rt.id, draft.rules, draft.rest],
-      takesAll ? "Rules saved. A 100% rule takes everything that is left, so the rules below it get nothing." : "Rules saved");
+      takesAll ? "Rules saved. Allocations are capped by what is left; later rules may receive less or nothing." : "Rules saved");
   };
 
   return (
@@ -52,14 +80,26 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
           <div className="rule-list">
             {draft.rules.length ? draft.rules.map((r, i) => {
               const off = !!r.to && !ruleActive(v.s, rt, r);
+              const stage = groups.findIndex((g) => g.includes(r));
+              const members = groups[stage] ?? [];
+              const position = members.indexOf(r);
+              const joined = position > 0;
+              const number = `${stage + 1}${members.length > 1 ? position < 26 ? String.fromCharCode(97 + position) : `.${position + 1}` : ""}`;
               return (
-                <div className={`rule ${drag === i ? "dragging" : ""}`} key={i}
+                <div className="rule-entry" key={i}>
+                  <div className="rule-group-line">
+                    <span className="muted small">{joined ? `Group ${stage + 1} · shared remainder` : `Group ${stage + 1}`}</span>
+                    {canEdit && i > 0 && <button type="button" className="btn ghost rule-group-toggle"
+                      aria-label={joined ? `Start new group at rule ${i + 1}` : `Group rule ${i + 1} with previous`}
+                      title={joined ? "Start a new group here" : "Share the previous group’s remainder"}
+                      onClick={() => regroup(i)}><Icon name={joined ? "x" : "split"} />{joined ? "Separate" : "Group with previous"}</button>}
+                  </div>
+                <div className={`rule ${joined ? "grouped" : ""} ${drag === i ? "dragging" : ""}`}
                   onDragOver={(e) => {
                     if (drag === null) return;
                     e.preventDefault();
-                    if (drag !== i) { move(drag, i); setDrag(i); }
                   }}
-                  onDrop={(e) => e.preventDefault()}>
+                  onDrop={(e) => { e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); }}>
                   <span className={`rule-n ${off ? "off" : ""} ${canEdit ? "grab" : ""}`} draggable={canEdit}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
@@ -69,7 +109,7 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
                       setDrag(i);
                     }}
                     onDragEnd={() => setDrag(null)}
-                    title={off ? "Inactive: the account is closed, or you are no longer a member of its group. It takes nothing." : canEdit ? "Drag to reorder" : undefined}>{i + 1}</span>
+                    title={off ? "Inactive: the account is closed, or you are no longer a member of its group. It takes nothing." : canEdit ? "Drag to reorder" : undefined}>{number}</span>
                   <select aria-label="Send to" disabled={!canEdit} value={r.to} onChange={(e) => setRule(i, { to: e.target.value })}>
                     {opts(r.to, true, targets)}
                   </select>
@@ -96,6 +136,7 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
                       </button>
                     </div>
                   ) : <span />}
+                </div>
                 </div>
               );
             }) : <p className="muted small">No rules yet: everything goes to the account below.</p>}
@@ -125,7 +166,7 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
           <h3>Preview</h3>
           <label className="field"><span>If this arrives</span><MoneyInput value={sample} onChange={setSample} /></label>
           <SplitPreview v={v} rt={{ owner: rt.owner, ...draft }} amount={digits(sample)} />
-          <p className="muted small">Rules run top to bottom. A percentage is taken of what is left after the rules above it, so the order matters.</p>
+          <p className="muted small">Each group starts with what the previous group left. Percentages in the same group use that shared amount.</p>
         </aside>
       </div>
       <section className="card">

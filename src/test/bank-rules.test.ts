@@ -5,6 +5,38 @@ import { View, deposit, seed, splitPlan, type Bank } from "@/lib/bank/core";
 const as = (s: Bank, me: string) => new View({ ...s, me });
 
 describe("router split", () => {
+  it("uses the same remainder for grouped 20% and 30%, then 10% of the 50000 left", () => {
+    const s = seed();
+    const rt = { owner: "minji", rest: "sp-minji", rules: [
+      { to: "sv-minji", mode: "pct" as const, value: 20, group: "first" },
+      { to: "home", mode: "pct" as const, value: 30, group: "first" },
+      { to: "church", mode: "pct" as const, value: 10 },
+    ] };
+    expect(splitPlan(s, rt, 100000).map((p) => p.amount)).toEqual([20000, 30000, 5000, 45000]);
+    expect(splitPlan(s, rt, 100000).map((p) => p.why)).toEqual(["20% of ₩100,000", "30% of ₩100,000", "10% of ₩50,000", "Remainder"]);
+  });
+
+  it("caps an overallocated group without overdrawing the router", () => {
+    const s = seed();
+    const rt = { owner: "minji", rest: "sp-minji", rules: [
+      { to: "sv-minji", mode: "pct" as const, value: 80, group: "first" },
+      { to: "home", mode: "pct" as const, value: 80, group: "first" },
+      { to: "church", mode: "pct" as const, value: 10 },
+    ] };
+    expect(splitPlan(s, rt, 100000).map((p) => p.amount)).toEqual([80000, 20000]);
+  });
+
+  it("keeps the group base after fixed and inactive rules, rounding percentages down", () => {
+    const s = seed();
+    const rt = { owner: "minji", rest: "sp-minji", rules: [
+      { to: "sv-minji", mode: "fixed" as const, value: 50000 },
+      { to: "home", mode: "fixed" as const, value: 10000, group: "second" },
+      { to: "missing", mode: "pct" as const, value: 50, group: "second" },
+      { to: "church", mode: "pct" as const, value: 33, group: "second" },
+    ] };
+    expect(splitPlan(s, rt, 100001).map((p) => p.amount)).toEqual([50000, 10000, 16500, 23501]);
+  });
+
   it("takes a percentage of what is left after the rules above it", () => {
     const s = seed();
     const rt = { owner: "minji", rest: "sp-minji", rules: [{ to: "sv-minji", mode: "fixed" as const, value: 50000 }, { to: "home", mode: "pct" as const, value: 10 }] };

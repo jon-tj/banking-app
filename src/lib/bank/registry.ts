@@ -10,7 +10,7 @@ import * as ops from "./ops";
 const id = z.string().min(1).max(80);
 const text = z.string().max(200);
 const amount = z.number().int();
-const rule = z.object({ to: z.string().max(80), mode: z.enum(["pct", "fixed"]), value: z.number().int() });
+const rule = z.object({ to: z.string().max(80), mode: z.enum(["pct", "fixed"]), value: z.number().int(), group: id.optional() });
 const vis = z.enum(["members", "private"]);
 
 function def<S extends z.ZodType>(schema: S, run: (s: Bank, uid: string, a: z.infer<S>, newId: string) => string, idPrefix = "") {
