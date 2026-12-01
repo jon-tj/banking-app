@@ -84,7 +84,7 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
               const members = groups[stage] ?? [];
               const position = members.indexOf(r);
               const joined = position > 0;
-              const number = `${stage + 1}${members.length > 1 ? position < 26 ? String.fromCharCode(97 + position) : `.${position + 1}` : ""}`;
+              const number = String(stage + 1);
               return (
                 <div className="rule-entry" key={i}>
                   <div className="rule-group-line">
