@@ -5,43 +5,34 @@ import { View, deposit, seed, splitPlan, type Bank } from "@/lib/bank/core";
 const as = (s: Bank, me: string) => new View({ ...s, me });
 
 describe("router split", () => {
-  it("uses the same remainder for grouped 20% and 30%, then 10% of the 50000 left", () => {
+  it("takes every percentage of the amount received, whatever came before (DR-05)", () => {
     const s = seed();
-    const rt = { owner: "minji", rest: "sp-minji", rules: [
-      { to: "sv-minji", mode: "pct" as const, value: 20, group: "first" },
-      { to: "home", mode: "pct" as const, value: 30, group: "first" },
-      { to: "church", mode: "pct" as const, value: 10 },
-    ] };
-    expect(splitPlan(s, rt, 100000).map((p) => p.amount)).toEqual([20000, 30000, 5000, 45000]);
-    expect(splitPlan(s, rt, 100000).map((p) => p.why)).toEqual(["20% of ₩100,000", "30% of ₩100,000", "10% of ₩50,000", "Remainder"]);
+    const rt = { owner: "minji", rest: "sp-minji", rules: [{ to: "sv-minji", mode: "fixed" as const, value: 50000 }, { to: "home", mode: "pct" as const, value: 10 }] };
+    expect(splitPlan(s, rt, 300000).map((p) => p.amount)).toEqual([50000, 30000, 220000]);
+    expect(splitPlan(s, rt, 300000).map((p) => p.why)).toEqual(["Fixed ₩50,000 rule", "10% of ₩300,000", "Remainder"]);
+    expect(splitPlan(s, { ...rt, rules: [...rt.rules].reverse() }, 300000).map((p) => p.amount)).toEqual([30000, 50000, 220000]);
   });
 
-  it("caps an overallocated group without overdrawing the router", () => {
+  it("gives 20%, 30% and 10% of ₩100,000 as 20,000, 30,000 and 10,000", () => {
     const s = seed();
     const rt = { owner: "minji", rest: "sp-minji", rules: [
-      { to: "sv-minji", mode: "pct" as const, value: 80, group: "first" },
-      { to: "home", mode: "pct" as const, value: 80, group: "first" },
+      { to: "sv-minji", mode: "pct" as const, value: 20 },
+      { to: "home", mode: "pct" as const, value: 30 },
+      { to: "church", mode: "pct" as const, value: 10 },
+    ] };
+    expect(splitPlan(s, rt, 100000).map((p) => p.amount)).toEqual([20000, 30000, 10000, 40000]);
+  });
+
+  it("caps percentages over 100% in rule order, skips inactive rules and rounds down", () => {
+    const s = seed();
+    const rt = { owner: "minji", rest: "sp-minji", rules: [
+      { to: "sv-minji", mode: "pct" as const, value: 80 },
+      { to: "missing", mode: "pct" as const, value: 50 },
+      { to: "home", mode: "pct" as const, value: 80 },
       { to: "church", mode: "pct" as const, value: 10 },
     ] };
     expect(splitPlan(s, rt, 100000).map((p) => p.amount)).toEqual([80000, 20000]);
-  });
-
-  it("keeps the group base after fixed and inactive rules, rounding percentages down", () => {
-    const s = seed();
-    const rt = { owner: "minji", rest: "sp-minji", rules: [
-      { to: "sv-minji", mode: "fixed" as const, value: 50000 },
-      { to: "home", mode: "fixed" as const, value: 10000, group: "second" },
-      { to: "missing", mode: "pct" as const, value: 50, group: "second" },
-      { to: "church", mode: "pct" as const, value: 33, group: "second" },
-    ] };
-    expect(splitPlan(s, rt, 100001).map((p) => p.amount)).toEqual([50000, 10000, 16500, 23501]);
-  });
-
-  it("takes a percentage of what is left after the rules above it", () => {
-    const s = seed();
-    const rt = { owner: "minji", rest: "sp-minji", rules: [{ to: "sv-minji", mode: "fixed" as const, value: 50000 }, { to: "home", mode: "pct" as const, value: 10 }] };
-    expect(splitPlan(s, rt, 300000).map((p) => p.amount)).toEqual([50000, 25000, 225000]);
-    expect(splitPlan(s, { ...rt, rules: [...rt.rules].reverse() }, 300000).map((p) => p.amount)).toEqual([30000, 50000, 220000]);
+    expect(splitPlan(s, { ...rt, rules: [{ to: "home", mode: "pct" as const, value: 33 }] }, 100001).map((p) => p.amount)).toEqual([33000, 67001]);
   });
 
   it("takes rules in order and sends the rest on", () => {

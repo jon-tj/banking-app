@@ -181,8 +181,7 @@ export function createGroup(s: Bank, uid: string, id: string, cfg: GroupSetup): 
     const accts = budgets.map((b, i) => mk(b.name.trim(), i));
     s.routers.push({
       id: "rt-" + id, group: id, no: uniqueNo(s, "router"), rest: accts[accts.length - 1]?.id ?? "",
-      // One rule group, so each budget gets its percentage of the whole payment.
-      rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0, group: id + "-budgets" })).filter((r) => r.value > 0),
+      rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0 })).filter((r) => r.value > 0),
     });
   } else {
     const a = mk(gname);
@@ -246,7 +245,7 @@ export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], r
   const kept = new Set(rt.rules.map((r) => r.to));
   if (rulesIn.some((r) => !targets.includes(r.to) && !kept.has(r.to))) return "A rule points to an account you can’t send to.";
   if (!rests.includes(rest)) return rt.group ? "The remainder must go to one of the group’s accounts." : "The remainder must go to one of your personal accounts.";
-  rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value, ...(r.group ? { group: r.group } : {}) }));
+  rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value }));
   rt.rest = rest;
   log(s, uid, rt.group ? "Changed the group number’s split rules" : "Changed router rules", rt.group);
   return "";

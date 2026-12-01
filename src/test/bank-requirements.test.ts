@@ -128,7 +128,7 @@ describe("FR-04 group from a template", () => {
     expect(s.routers.find((r) => r.group === "g1")).toMatchObject({
       rest: "g1-2", rules: [{ to: "g1-0", mode: "pct", value: 20 }, { to: "g1-1", mode: "pct", value: 30 }],
     });
-    // The budgets form one rule group: each gets its share of the whole payment.
+    // Each budget gets its share of the whole payment.
     expect(view(s, "jiho").split(s.routers.find((r) => r.group === "g1")!, 30000).map((x) => x.amount)).toEqual([6000, 9000, 15000]);
     for (const bad of [[{ name: "A", pct: 90 }], [{ name: "A", pct: 110 }], [{ name: "", pct: 100 }]]) {
       const c = structuredClone(s);
@@ -156,19 +156,18 @@ describe("FR-05 router", () => {
     expect(ops.addRule(s, "jiho", "g1-0", "pct", 10)).toContain("already");
     expect(ops.addRule(s, "grace", "g1-0", "pct", 10)).toBe("Not found."); // not a member
   });
-  it("saves grouped rules through the operation schema and applies them to the next deposit", async () => {
+  it("saves rules through the operation schema and applies them to the next deposit", async () => {
     const { OPS } = await import("@/lib/bank/registry");
     const s = seed();
     const args = OPS.saveRouter.schema.parse(["rt-minji", [
-      { to: "sv-minji", mode: "pct", value: 20, group: "first" },
-      { to: "home", mode: "pct", value: 30, group: "first" },
+      { to: "sv-minji", mode: "pct", value: 20 },
+      { to: "home", mode: "pct", value: 30 },
       { to: "church", mode: "pct", value: 10 },
     ], "sp-minji"]);
     expect(OPS.saveRouter.run(s, "minji", args, "")).toBe("");
-    expect(project(s, "minji")?.routers.find((r) => r.id === "rt-minji")?.rules.slice(0, 2).map((r) => r.group)).toEqual(["first", "first"]);
     const n = s.tx.length;
     expect(ops.doDeposit(s, "minji", "rt-minji", 100000, "Example", "")).toBe("");
-    expect(s.tx.slice(n + 1).map((t) => t.amount)).toEqual([20000, 30000, 5000, 45000]);
+    expect(s.tx.slice(n + 1).map((t) => t.amount)).toEqual([20000, 30000, 10000, 40000]);
     expect(bal(s, "rt-minji")).toBe(0);
   });
   it("previews the split (AC-05.1, 05.2)", () => {

@@ -31,7 +31,7 @@ function AccountPage() {
   const rt = v.routerOf(me);
   const rules = rt
     ? [
-        ...rt.rules.flatMap((r, i) => (r.to !== a.id ? [] : [r.mode === "pct" ? `${r.value}% of ${i ? "what is left of " : ""}each income` : `${won(r.value)} of each income`])),
+        ...rt.rules.flatMap((r) => (r.to !== a.id ? [] : [r.mode === "pct" ? `${r.value}% of each income` : `${won(r.value)} of each income`])),
         ...(rt.rest === a.id ? ["Whatever is left after the other rules"] : []),
       ]
     : [];

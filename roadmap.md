@@ -1,6 +1,6 @@
 # Roadmap
 
-- [x] Group router rules with a shared starting remainder; save, preview, and verify the split.
+- [x] Router percentages back to the documented rule (share of the amount received, capped by what is left); rule grouping removed, reordering kept.
 
 - [x] Rules for FR-01..FR-13 as checked operations (src/lib/bank/ops.ts)
 - [x] Move data and sign-in online (Lovable Cloud): server-run operations, sessions, per-user view of the data
