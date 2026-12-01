@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { BLOCK_MS, CONSENT_MS, DEMO_PASSWORD, DEPOSIT_LIMIT, SESSION_MS, View, maskEmail, maskName, seed, type Bank } from "@/lib/bank/core";
+import { BLOCK_MS, CONSENT_MS, DEMO_PASSWORD, SESSION_MS, View, maskEmail, maskName, seed, type Bank } from "@/lib/bank/core";
 import { hashPassword, sha256 } from "@/lib/bank/hash";
 import * as ops from "@/lib/bank/ops";
 import { project } from "@/lib/bank/project";
@@ -205,11 +205,11 @@ describe("FR-06 group", () => {
   });
   it("applies role changes straight away (AC-06.6)", () => {
     const s = seed();
-    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000)).not.toBe("");
+    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000, "equipment")).not.toBe("");
     expect(ops.setRole(s, "hana", "g-club", "jiho", "payer")).toBe("");
-    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000)).toBe("");
+    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000, "equipment")).toBe("");
     ops.setRole(s, "hana", "g-club", "jiho", "contributor");
-    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000)).not.toBe("");
+    expect(ops.doPay(s, "jiho", "club-mat", "Shop", "", 1000, "equipment")).not.toBe("");
   });
   it("lets only the owner manage, and never lets the owner leave or be removed (AC-06.8, 06.9)", () => {
     const s = seed();
@@ -302,12 +302,15 @@ describe("FR-08 deposit", () => {
     expect(parts.map((p) => p.amount)).toEqual([1020000, 200000, 2180000]);
     expect(parts.every((p) => p.actor === "minji" && p.via === dep!.id)).toBe(true);
   });
-  it("rejects other targets, amounts above the limit and amounts of 0 (AC-08.3 to 08.5)", () => {
+  it("rejects other targets and amounts that are not positive whole won; there is no upper limit (AC-08.3 to 08.5)", () => {
     const s = seed();
     for (const to of ["sv-minji", "home", "sp-joon", "rt-joon"]) expect(ops.doDeposit(s, "minji", to, 1000, "X", "")).not.toBe("");
-    expect(ops.doDeposit(s, "minji", "sp-minji", DEPOSIT_LIMIT, "X", "")).toBe("");
-    expect(ops.doDeposit(s, "minji", "sp-minji", DEPOSIT_LIMIT + 1, "X", "")).not.toBe("");
-    expect(ops.doDeposit(s, "minji", "sp-minji", 0, "X", "")).not.toBe("");
+    const before = bal(s, "sp-minji");
+    expect(ops.doDeposit(s, "minji", "sp-minji", 1, "X", "")).toBe("");
+    expect(ops.doDeposit(s, "minji", "sp-minji", 10_000_001, "X", "")).toBe("");
+    expect(ops.doDeposit(s, "minji", "sp-minji", 5_000_000_000, "X", "")).toBe("");
+    expect(bal(s, "sp-minji")).toBe(before + 1 + 10_000_001 + 5_000_000_000);
+    for (const bad of [0, -1, 1.5, Number.NaN]) expect(ops.doDeposit(s, "minji", "sp-minji", bad, "X", "")).not.toBe("");
   });
 });
 
@@ -326,12 +329,12 @@ describe("FR-09 payment and withdrawal", () => {
     expect(ops.doPay(s, "minji", "sp-minji", "X", "", bal(s, "sp-minji") + 1)).toContain("Insufficient balance");
     expect(ops.doWithdraw(s, "minji", "sp-minji", bal(s, "sp-minji") + 1)).toContain("Insufficient balance");
     expect(ops.doPay(s, "minji", "sv-minji", "X", "", 1000)).not.toBe("");
-    expect(ops.doPay(s, "jiho", "club-mat", "X", "", 1000)).not.toBe("");
-    expect(ops.doPay(s, "hana", "club-mat", "", "", 1000)).not.toBe("");
-    expect(ops.doPay(s, "hana", "club-mat", "X", "", 0)).not.toBe("");
+    expect(ops.doPay(s, "jiho", "club-mat", "X", "", 1000, "food")).not.toBe("");
+    expect(ops.doPay(s, "hana", "club-mat", "", "", 1000, "food")).not.toBe("");
+    expect(ops.doPay(s, "hana", "club-mat", "X", "", 0, "food")).not.toBe("");
     const all = bal(s, "club-mat");
-    expect(ops.doPay(s, "hana", "club-mat", "X", "", all + 1)).not.toBe("");
-    expect(ops.doPay(s, "hana", "club-mat", "X", "", all)).toBe("");
+    expect(ops.doPay(s, "hana", "club-mat", "X", "", all + 1, "food")).not.toBe("");
+    expect(ops.doPay(s, "hana", "club-mat", "X", "", all, "food")).toBe("");
     expect(bal(s, "club-mat")).toBe(0);
   });
 });
@@ -369,8 +372,8 @@ describe("FR-10 what each user is sent", () => {
     expect(v.causeAmount(salary)).toBe(0);
   });
 
-  it("checks the deposit limit before the target (INC-01 step 1)", () => {
-    expect(ops.doDeposit(seed(), "minji", "sv-minji", 10000001, "Employer", "")).toMatch(/limited/);
+  it("checks the amount before the target (INC-01 step 1)", () => {
+    expect(ops.doDeposit(seed(), "minji", "sv-minji", 0, "Employer", "")).toMatch(/whole won/);
   });
 
   it("sets up a couple without a router rule when there is no spending account (UC-04 E3)", () => {
@@ -394,14 +397,14 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
     const s = seed();
     // A payer pays from the club's account; Hana, the owner, flags it.
     ops.setRole(s, "hana", "g-club", "jiho", "payer");
-    ops.doPay(s, "jiho", "club-mat", "Gear Co", "", 5000);
+    ops.doPay(s, "jiho", "club-mat", "Gear Co", "", 5000, "equipment");
     const tx = s.tx.at(-1)!.id;
     return { s, tx };
   };
-  it("lets only the account or group owner flag, once, without touching balances (AC-11.1 to 11.5)", () => {
+  it("lets the account owner or an active group member flag, once, without touching balances (AC-11.1 to 11.5)", () => {
     const { s, tx } = setup();
     const before = bal(s, "club-mat");
-    expect(ops.flagTx(s, "minji", "f0", tx, "no")).not.toBe(""); // member, not owner
+    expect(ops.flagTx(s, "joon", "f0", tx, "no")).not.toBe(""); // invited, not an active member
     expect(ops.flagTx(s, "grace", "f0", tx, "no")).not.toBe("");
     expect(ops.flagTx(s, "hana", "f0", tx, " ")).not.toBe("");
     expect(ops.flagTx(s, "hana", "f1", tx, "Unknown shop")).toBe("");
@@ -445,6 +448,7 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
     expect(ops.requestConsent(s, "admin", "c0", "f1", "minji")).not.toBe(""); // not involved
     expect(ops.requestConsent(s, "hana", "c0", "f1", "jiho")).not.toBe("");
     expect(ops.requestConsent(s, "admin", "c1", "f1", "jiho")).toBe("");
+    s.consents[0]!.ts = t0; // asked at t0, answered the same moment
     expect(project(s, "jiho")!.consents).toHaveLength(1);
     expect(project(s, "hana")!.consents).toHaveLength(0);
     expect(ops.viewDetails(s, "admin", "f1", "jiho", t0)).not.toBe("");
@@ -458,6 +462,7 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
     expect(ops.viewDetails(s, "hana", "f1", "jiho", t0)).not.toBe("");
     // revoke
     ops.requestConsent(s, "admin", "c2", "f1", "hana");
+    s.consents[1]!.ts = t0;
     ops.decideConsent(s, "hana", "c2", true, t0);
     expect(ops.viewDetails(s, "admin", "f1", "hana", t0 + 1)).toBe("");
     expect(ops.revokeConsent(s, "hana", "c2")).toBe("");

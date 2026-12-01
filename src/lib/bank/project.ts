@@ -3,7 +3,7 @@
    without access (AC-10.7, AC-13.6). Pure, so it is covered by tests. */
 
 import {
-  View, fmtDate, isActive, isRouter, maskEmail, maskName, won,
+  View, consentState, fmtDate, isActive, isRouter, maskEmail, maskName, won,
   type Account, type Bank, type Group, type Router, type Tx, type User,
 } from "./core";
 
@@ -30,7 +30,7 @@ export function project(s: Bank, uid: string): Bank | null {
       routers: s.routers,
       tx: s.tx.map((t) => (t.ref === "cash withdrawal" && t.payee ? { ...t, payee: maskName(t.payee) } : t)),
       flags: s.flags,
-      consents: s.consents,
+      consents: s.consents.map((c) => ({ ...c, state: consentState(c) })),
       log: [],
       access: s.access,
       attempts: [],
@@ -130,8 +130,15 @@ export function project(s: Bank, uid: string): Bank | null {
     groups: [...groups.values()],
     routers: [...routers.values()],
     tx,
-    flags: s.flags.filter((f) => f.reporter === uid),
-    consents: s.consents.filter((c) => c.subject === uid).map((c) => ({ ...c, about: about(c.flag) })),
+    // Your own flags in full. A flag on a group's account is shown to its members
+    // as a state only: nobody but the reporter and the administrator learns who raised it or why.
+    flags: s.flags.flatMap((f) => {
+      if (f.reporter === uid) return [f];
+      const t = txById.get(f.tx);
+      const shared = !!t && [t.from, t.to].some((id) => has(id) && !!groupOf(id));
+      return shared ? [{ id: f.id, tx: f.tx, reporter: "", reason: "", ts: f.ts, state: f.state, ...(f.outcome ? { outcome: f.outcome } : {}), history: [] }] : [];
+    }),
+    consents: s.consents.filter((c) => c.subject === uid).map((c) => ({ ...c, state: consentState(c), about: about(c.flag) })),
     log: s.log.filter((l) => l.group && activeIds.has(l.group)),
     access: s.access.filter((a) => a.subject === uid),
   };

@@ -5,14 +5,13 @@ import { endSession, loadBank, mutateBank, resetBankData, sessionUser, startSess
 import { SESSION_ENDED, type Bank } from "./core";
 import { login, register, viewDetails } from "./ops";
 import { project } from "./project";
-import { OPS, isOpName, type OpName } from "./registry";
+import { LOG_IN, parseOp, runOp, type OpResult } from "./run";
 
-const LOG_IN = "Log in first.";
 const newId = (prefix: string) => prefix + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
 export type BankResult = { bank: Bank | null; expired?: boolean };
 export type DetailsResult = { error: string; name: string; email: string; bank?: Bank | null };
-export type OpResult = { error: string; id: string; bank?: Bank | null };
+export type { OpResult };
 
 /** The bank as the logged-in user may see it; null for a visitor. */
 export const getBank = createServerFn({ method: "GET" }).handler(async (): Promise<BankResult> => {
@@ -24,24 +23,8 @@ export const getBank = createServerFn({ method: "GET" }).handler(async (): Promi
 
 /** Run one operation as the logged-in user. Rejected operations change nothing. */
 export const bankOp = createServerFn({ method: "POST" })
-  .inputValidator((d: { name: string; args: unknown[] }) => {
-    const { name, args } = z.object({ name: z.string().max(40), args: z.array(z.unknown()).max(8) }).parse(d);
-    if (!isOpName(name)) throw new Error("Unknown operation");
-    return { name, args: OPS[name].schema.parse(args) as unknown[] };
-  })
-  .handler(async ({ data }): Promise<OpResult> => {
-    const { uid, expired } = await sessionUser();
-    if (!uid) return { error: expired ? SESSION_ENDED : LOG_IN, id: "", bank: null };
-    const op = OPS[data.name as OpName];
-    const run = op.run as (s: Bank, uid: string, args: unknown[], id: string) => string;
-    const id = op.idPrefix ? newId(op.idPrefix) : "";
-    return mutateBank<OpResult>((bank) => {
-      if (!bank.users.some((u) => u.id === uid)) return { save: false, result: { error: LOG_IN, id: "", bank: null } };
-      const error = run(bank, uid, data.args, id);
-      if (error) return { save: false, result: { error, id: "" } };
-      return { save: true, result: { error: "", id, bank: project(bank, uid) } };
-    });
-  });
+  .inputValidator((d: { name: string; args: unknown[] }) => parseOp(d))
+  .handler(async ({ data }): Promise<OpResult> => runOp(await sessionUser(), data, mutateBank));
 
 export const bankLogin = createServerFn({ method: "POST" })
   .inputValidator((d: { email: string; password: string }) => z.object({ email: z.string().max(200), password: z.string().max(200) }).parse(d))

@@ -15,7 +15,7 @@ function ReportsPage() {
   const act = useAct();
   if (!v) return null;
   const now = Date.now();
-  const flags = v.s.flags.slice().sort((a, b) => b.ts - a.ts);
+  const flags = v.s.flags.filter((f) => f.reporter === v.me).sort((a, b) => b.ts - a.ts);
   const consents = v.s.consents.slice().sort((a, b) => b.ts - a.ts);
   const access = v.s.access.slice().sort((a, b) => b.ts - a.ts);
 
@@ -23,7 +23,7 @@ function ReportsPage() {
     <div className="narrow wide">
       <BackLink to="/home">Accounts</BackLink>
       <h1 className="page-title">Reports &amp; consent</h1>
-      <p className="muted">Flag a transaction from the activity list of your account, or of a group you own, using the flag button next to it.</p>
+      <p className="muted">Flag a transaction from the activity list of your account, or of a group you belong to, using the flag button next to it.</p>
 
       <section className="card">
         <div className="side-head"><h3><Icon name="flag" /> Transactions you flagged</h3><span className="muted small">{flags.length}</span></div>

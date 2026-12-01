@@ -207,7 +207,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 **Acceptance criteria**
 - **AC-07.1** A transfer of ₩50,000 from Minji's spending account to Ji-ho's spending account, entered by account number, lowers Minji's balance and raises Ji-ho's by ₩50,000 in one transaction, with Minji recorded as the actor.
 - **AC-07.2** From spending to the client's own savings is allowed. From spending to another user's savings is rejected.
-- **AC-07.3** From savings to the client's own spending is allowed. From savings to another user's spending account, and from savings to any group account or group number, are rejected.
+- **AC-07.3** From savings to the client's own spending or savings account is allowed. From savings to another user's account, to any group account, and to any router (the client's own router and group numbers included) are rejected.
 - **AC-07.4** To a group account or group number, only active members of that group may transfer. A transfer by a non-member, or by a user whose invitation is still pending, is rejected.
 - **AC-07.5** A transfer of ₩30,000 to a club number with the rules 20 % and 30 %, and a remainder account, results in:
   - transfers of ₩6,000, ₩9,000 and ₩15,000 to the three accounts;
@@ -226,7 +226,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-08 · **Priority** Must |
 | **Actor** | Client |
-| **Requirement** | The system shall let a client add fictitious funds to one of their own spending accounts, or to their own router, up to a configurable limit per deposit (default ₩10,000,000). It shall record the sender's name, a message and the acting user. A deposit to a router shall be split by its rules in the same transaction. |
+| **Requirement** | The system shall let a client add fictitious funds to one of their own spending accounts, or to their own router. Any positive amount in whole won is accepted; there is no upper limit. It shall record the sender's name, a message and the acting user. A deposit to a router shall be split by its rules in the same transaction. |
 | **Inputs** | Target (own spending account or own router), sender's name, message, amount |
 | **Outputs** | Recorded deposit, and any router splits; or an error naming the reason |
 | **Business rules** | Table II, DR-02 to DR-05, INC-01, INC-02 |
@@ -235,7 +235,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-08.1** A deposit of ₩1,000,000 to the client's spending account raises its balance by ₩1,000,000 and records the sender's name and the client as actor.
 - **AC-08.2** A deposit of ₩3,400,000 to Minji's router, with the rules of AC-05.1, records the deposit and three transfers (₩1,020,000, ₩200,000 and ₩2,180,000) in one transaction. Each transfer has Minji as actor and the deposit as cause.
 - **AC-08.3** Deposits to a savings account, a group account, or another user's account or router are rejected.
-- **AC-08.4** A deposit of exactly the limit is accepted. A deposit of the limit plus ₩1 is rejected.
+- **AC-08.4** There is no deposit limit: any positive whole amount is accepted, however large.
 - **AC-08.5** An amount of 0 or below is rejected.
 
 ### FR-09 Make Payment or Withdrawal
@@ -255,7 +255,8 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-09.3** A payment from a savings account is rejected.
 - **AC-09.4** Hana (owner) and a payer can pay from a group account. Ji-ho (contributor) cannot; the server rejects his request.
 - **AC-09.5** With a group account balance of ₩50,000, a payment of ₩50,000 succeeds and leaves ₩0. A payment of ₩50,001 is rejected and nothing is recorded.
-- **AC-09.6** A withdrawal of ₩100,000 is recorded as a payment with the acting user as payee and the reference "cash withdrawal".
+- **AC-09.6** A withdrawal of ₩100,000 is recorded as a payment with the acting user as payee and the reference "cash withdrawal". Cash can be withdrawn only from the user's own spending account: withdrawals from savings, group accounts and other users' accounts are rejected.
+- **AC-09.8** A payment from a group account requires a category, one of: rent_and_utilities, food, equipment, events, transport, donation, other. Without one, or with any other value, the payment is rejected and nothing is recorded. The category is stored with the payment.
 - **AC-09.7** A payment without a payee, or with an amount of 0 or below, is rejected.
 - **AC-09.8** Twenty payments of ₩1,000 each, sent at the same time by Hana and a payer from a group account with a balance of ₩10,000: exactly ten succeed, the balance ends at ₩0 and is never below ₩0, and the ten rejected payments leave no record (DR-01).
 
@@ -296,7 +297,8 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 | **Business rules** | DR-04, CR-03 |
 
 **Acceptance criteria**
-- **AC-11.1** The account owner can flag a transaction with a non-empty reason. The flag is stored as *Open* with reporter and time.
+- **AC-11.1** The owner of a personal account, or any active member of a group for a transaction on the group's accounts, can flag a transaction with a non-empty reason. The flag is stored as *Open* with reporter and time.
+- **AC-11.7** Nobody but the reporter and the administrator is sent who raised a flag or its reason. The group's owner and the other members see only that the transaction is flagged, and the flag's state.
 - **AC-11.2** Members who are not the group owner, and users without access, cannot flag. The server rejects such requests.
 - **AC-11.3** A second flag on a transaction that already has an open flag is rejected, and the existing flag is shown.
 - **AC-11.4** The reporter sees every change of state and every administrator note.
@@ -342,6 +344,21 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-13.7** When Hana flags a payment that a payer made from the club's account, consent to see the payer's details is requested from the payer, not from Hana. A consent given by Hana never unmasks another member's details.
 
 ---
+
+## 4a. Final requirements (1 Dec 2026)
+
+These replace any earlier wording they conflict with.
+
+1. **Deposits** have no limit; any positive whole amount is accepted (AC-08.4).
+2. **Savings** may send only to the owner's own spending or savings accounts, never to any router (AC-07.3).
+3. **Cash withdrawal** only from the user's own spending account (AC-09.6).
+4. **Flags:** any active member of a group may flag a transaction on the group's accounts; the owner must not see who flagged (AC-11.1, AC-11.7).
+5. **Payments from a group account** require a category (AC-09.8).
+6. **Dissolving a group:** the owner can dissolve a group when every group account holds ₩0 and none has an open flag. The accounts close, pending invitations end, nobody can use the group any more, and its history stays.
+7. **Membership states:** invited, active, declined, left, removed. A declined, left or removed user stays on record with that state and can be invited again.
+8. **Consent:** a request not answered within 7 days counts as denied. This is decided when the request is read, by comparing stored times; no scheduled job is involved.
+9. **Storage:** one table per collection (users, accounts, groups, memberships, routers, router_rules, transactions, flags, flag_notes, consents, audit_log, login_attempts), plus the sessions and roles tables and a one-row version table. A save writes only the changed rows and raises the version in one transaction, and is refused when another save got in first.
+10. **Tests:** 20 simultaneous ₩1,000 transfers from ₩10,000 give exactly 10 successes and ₩0; requests naming another user's account as the source are rejected.
 
 ## 5. Review
 

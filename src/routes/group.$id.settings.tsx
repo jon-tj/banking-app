@@ -20,6 +20,7 @@ function SettingsPage() {
   const [newName, setNewName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("contributor");
+  const [dissolving, setDissolving] = useState(false);
   if (!v) return null;
   const g = v.group(id);
   const me = v.me;
@@ -28,6 +29,10 @@ function SettingsPage() {
   const accts = v.groupAccounts(g.id);
   const rt = v.groupRouter(g.id);
   const pending = g.members.filter((m) => !isActive(m));
+  const cantDissolve = v.dissolveBlock(g);
+  const dissolve = async () => {
+    if ((await act("dissolveGroup", [g.id], `${g.name} was dissolved. Its history is kept.`)) !== null) void navigate({ to: "/home" });
+  };
   const name = (uid: string) => v.user(uid)?.name ?? "Someone";
   const log = v.s.log.filter((l) => l.group === g.id).sort((a, b) => b.ts - a.ts);
 
@@ -101,9 +106,13 @@ function SettingsPage() {
             <li className="pending" key={m.user}>
               <Avatar v={v} uid={m.user} />
               <span className="grow"><strong>{name(m.user)}</strong><span className="muted small">{v.user(m.user)?.email}</span></span>
-              <span className={`role ${m.state ?? ""}`}>{m.state === "invited" ? `Invited as ${m.role} · waiting` : "Declined"}</span>
-              <button type="button" className="icon-btn" title={m.state === "invited" ? "Withdraw invitation" : "Remove"}
-                onClick={() => void act("removeMember", [g.id, m.user], m.state === "invited" ? `Invitation to ${name(m.user)} withdrawn` : `${name(m.user)} removed`)}><Icon name="trash" /></button>
+              <span className={`role ${m.state === "invited" ? "invited" : "declined"}`}>
+                {m.state === "invited" ? `Invited as ${m.role} · waiting` : m.state === "left" ? "Left" : m.state === "removed" ? "Removed" : "Declined"}
+              </span>
+              {m.state === "invited" && (
+                <button type="button" className="icon-btn" title="Withdraw invitation" aria-label={`Withdraw the invitation to ${name(m.user)}`}
+                  onClick={() => void act("removeMember", [g.id, m.user], `Invitation to ${name(m.user)} withdrawn`)}><Icon name="trash" /></button>
+              )}
             </li>
           ))}
         </ul>
@@ -118,7 +127,7 @@ function SettingsPage() {
               </label>
               <button className="btn primary"><Icon name="plus" /> Invite</button>
             </form>
-            <p className="muted small">Invited users see that this group’s contributions are {VIS[g.visibility].label.toLowerCase()}, and join only if they accept.</p>
+            <p className="muted small">Invited users see that this group’s contributions are {VIS[g.visibility].label.toLowerCase()}, and join only if they accept. Someone who declined, left or was removed can be invited again.</p>
           </>
         ) : (
           <button type="button" className="btn" onClick={() => void leave()}><Icon name="out" /> Leave group</button>
@@ -186,6 +195,21 @@ function SettingsPage() {
           </>
         )}
       </section>
+
+      {owner && (
+        <section className="card">
+          <div className="side-head"><h3>Dissolve group</h3><span className="muted small">Closes every account. The history is kept.</span></div>
+          <p className="muted small">{cantDissolve || "Every account holds ₩0, so this group can be dissolved. This cannot be undone."}</p>
+          {dissolving ? (
+            <div className="row">
+              <button type="button" className="btn primary" onClick={() => void dissolve()}>Yes, dissolve {g.name}</button>
+              <button type="button" className="btn" onClick={() => setDissolving(false)}>Cancel</button>
+            </div>
+          ) : (
+            <button type="button" className="btn" disabled={!!cantDissolve} onClick={() => setDissolving(true)}><Icon name="trash" /> Dissolve group</button>
+          )}
+        </section>
+      )}
 
       <section className="card">
         <div className="side-head"><h3>Change log</h3><span className="muted small">Every change, with who made it and when</span></div>

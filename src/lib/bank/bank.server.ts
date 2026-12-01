@@ -6,6 +6,7 @@ import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server
 
 import { SESSION_MS, seed, type Bank } from "./core";
 import { sha256 } from "./hash";
+import { bankStore, type Backend, type Snapshot } from "./storage";
 
 const COOKIE = "fbd_session";
 
@@ -14,71 +15,43 @@ async function db() {
   return supabaseAdmin;
 }
 
-// Administrator rights live in their own table, never on the user record.
-function withRoles(bank: Bank, admins: Set<string>): Bank {
-  for (const u of bank.users) {
-    if (admins.has(u.id)) u.admin = true;
-    else delete u.admin;
-  }
-  return bank;
-}
-function withoutRoles(bank: Bank): Bank {
-  return { ...bank, me: null, users: bank.users.map(({ admin: _admin, ...u }) => u) };
-}
-
-async function admins() {
-  const { data, error } = await (await db()).from("bank_roles").select("user_id").eq("role", "admin");
-  if (error) throw new Error("Could not read roles");
-  return new Set(data.map((r) => r.user_id));
-}
-
-export async function loadBank(): Promise<{ bank: Bank; version: number }> {
-  const sb = await db();
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const [{ data, error }, roles] = await Promise.all([
-      sb.from("bank_state").select("version, data").eq("id", 1).maybeSingle(),
-      admins(),
-    ]);
+/* One table per collection (bank_users, bank_accounts, ...). Two database
+   functions do the work: bank_load reads every table at one moment, and
+   bank_apply writes the changed rows and raises the version in a single
+   transaction, refusing when someone else saved first. Administrator rights
+   come from bank_roles, never from the user rows. */
+const backend: Backend = {
+  async load() {
+    const { data, error } = await (await db()).rpc("bank_load");
     if (error) throw new Error("Could not read the bank");
-    if (data) return { bank: withRoles(data.data as unknown as Bank, roles), version: Number(data.version) };
-    // First start: the example data depends on today's date, so it is created here once.
-    await sb.from("bank_state").upsert(
-      { id: 1, version: 0, data: JSON.parse(JSON.stringify(withoutRoles(seed()))) },
-      { onConflict: "id", ignoreDuplicates: true },
-    );
-  }
-  throw new Error("Could not start the bank");
+    const snap = data as unknown as Omit<Snapshot, "version"> & { version: number | null };
+    return snap.version === null ? null : { ...snap, version: Number(snap.version), seq: Number(snap.seq) };
+  },
+  async apply(expected, seq, changes) {
+    const { data, error } = await (await db()).rpc("bank_apply", { expected, seq_in: seq, changes: JSON.parse(JSON.stringify(changes)) });
+    if (error) throw new Error("Could not save the bank");
+    return data === true;
+  },
+};
+
+// First start: the bank kept as one record by earlier versions is carried
+// over; without one, the example data (which depends on today's date) is created.
+async function firstBank(): Promise<Bank> {
+  const { data } = await (await db()).from("bank_state").select("data").eq("id", 1).maybeSingle();
+  if (!data) return seed();
+  const old = data.data as unknown as Partial<Bank>;
+  return { ...seed(), accounts: [], groups: [], routers: [], tx: [], users: [], ...old } as Bank;
 }
 
-/**
- * Apply a change atomically. `fn` works on a fresh copy and says whether to
- * save it. The save only succeeds if nobody else saved in between; otherwise
- * the change is re-run on the newer state, so simultaneous requests are
- * applied one after another and no update is lost.
- */
-export async function mutateBank<T>(fn: (bank: Bank) => { save: boolean; result: T }): Promise<T> {
-  const sb = await db();
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const { bank, version } = await loadBank();
-    const { save, result } = fn(bank);
-    if (!save) return result;
-    const { data, error } = await sb
-      .from("bank_state")
-      .update({ data: JSON.parse(JSON.stringify(withoutRoles(bank))), version: version + 1, updated_at: new Date().toISOString() })
-      .eq("id", 1)
-      .eq("version", version)
-      .select("version");
-    if (error) throw new Error("Could not save the bank");
-    if (data.length) return result;
-    await new Promise((r) => setTimeout(r, 10 + Math.random() * 40 * Math.min(attempt + 1, 6)));
-  }
-  throw new Error("The bank is busy. Try again.");
-}
+const store = bankStore(backend, firstBank);
+export const loadBank = store.loadBank;
+export const mutateBank = store.mutateBank;
 
 export async function resetBankData() {
-  const sb = await db();
-  const { version } = await loadBank();
-  await sb.from("bank_state").update({ data: JSON.parse(JSON.stringify(withoutRoles(seed()))), version: version + 1 }).eq("id", 1);
+  await mutateBank((bank) => {
+    Object.assign(bank, seed());
+    return { save: true, result: null };
+  });
 }
 
 /* ---------- sessions ---------- */

@@ -11,7 +11,7 @@ export const CONSENT_MS = 72 * 60 * 60 * 1000; // lifetime of a granted consent
 export const DEMO_PASSWORD = "demo1234";
 export const SESSION_ENDED = "Your session has ended after 30 minutes without activity. Log in again.";
 export const DAY = 864e5;
-export const DEPOSIT_LIMIT = 10000000; // per operation
+export const CONSENT_ANSWER_MS = 7 * DAY; // an unanswered consent request counts as denied after this
 export const PAGE_SIZE = 30;
 
 export type AccountType = "spending" | "savings" | "owt";
@@ -30,7 +30,8 @@ export type Role = "owner" | MemberRole;
 export type Member = {
   user: string;
   role: MemberRole;
-  state?: "active" | "invited" | "declined" | undefined;
+  // A declined, left or removed user stays on record and can be invited again.
+  state?: "active" | "invited" | "declined" | "left" | "removed" | undefined;
   invited?: number | undefined;
   joined?: number | undefined;
 };
@@ -44,6 +45,7 @@ export type Group = {
   owner: string;
   members: Member[];
   created: number;
+  dissolved?: number | undefined; // when the owner dissolved the group; its history stays
 };
 export type Rule = { to: string; mode: "pct" | "fixed"; value: number };
 export type Router = {
@@ -67,6 +69,7 @@ export type Tx = {
   ref?: string | undefined;
   memo?: string | undefined;
   via?: string | undefined;
+  category?: PayCategory | undefined; // required for payments from a group account
 };
 export type User = {
   id: string;
@@ -126,6 +129,13 @@ export type Bank = {
   access: AccessEntry[];
   attempts: LoginAttempt[];
 };
+export const PAY_CATEGORIES = ["rent_and_utilities", "food", "equipment", "events", "transport", "donation", "other"] as const;
+export type PayCategory = (typeof PAY_CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<PayCategory, string> = {
+  rent_and_utilities: "Rent and utilities", food: "Food", equipment: "Equipment", events: "Events",
+  transport: "Transport", donation: "Donation", other: "Other",
+};
+export const isCategory = (c: string | undefined): c is PayCategory => (PAY_CATEGORIES as readonly string[]).includes(c ?? "");
 export type Target = Account | Router;
 export const isRouter = (x: Target | null | undefined): x is Router => !!x && "rules" in x;
 
@@ -175,7 +185,7 @@ export const TYPES: Record<
     label: "Savings",
     icon: "vault",
     blurb: "Money set aside. Filled from your own accounts or by your router, never by direct deposit.",
-    rules: ["No direct deposits", "Only moves between your own accounts", "No payments", "Only you can use it"],
+    rules: ["No direct deposits", "Only moves to your own spending or savings", "No payments or withdrawals", "Only you can use it"],
   },
   owt: { label: "Group account", short: "Group", icon: "funnel" },
 };
@@ -305,8 +315,8 @@ export function transfer(s: Bank, from: string, to: string, amount: number, acto
   return t;
 }
 
-export function pay(s: Bank, from: string, payee: string, amount: number, actor: string, ref: string, ts = Date.now()) {
-  return addTx(s, { type: "payment", from, payee, ref, amount, actor, ts });
+export function pay(s: Bank, from: string, payee: string, amount: number, actor: string, ref: string, ts = Date.now(), category?: PayCategory) {
+  return addTx(s, { type: "payment", from, payee, ref, amount, actor, ts, ...(category ? { category } : {}) });
 }
 
 /* ---------- seed data ---------- */
@@ -398,8 +408,8 @@ export function seed(): Bank {
     const m = k * 30;
     deposit(s, "rt-minji", 3400000, "Hanbit Design", "Salary", "minji", ago(m + 12, 9));
     deposit(s, "rt-joon", 3900000, "Seoul Metro", "Salary", "joon", ago(m + 12, 9));
-    pay(s, "home", "Mapo Realty", 1150000, k % 2 ? "joon" : "minji", "Rent", ago(m + 6));
-    pay(s, "home", "KEPCO", rand(60000, 95000), "joon", "Electricity", ago(m + 9, 20));
+    pay(s, "home", "Mapo Realty", 1150000, k % 2 ? "joon" : "minji", "Rent", ago(m + 6), "rent_and_utilities");
+    pay(s, "home", "KEPCO", rand(60000, 95000), "joon", "Electricity", ago(m + 9, 20), "rent_and_utilities");
     pay(s, sp("minji"), "SK Telecom", 65000, "minji", "Phone bill", ago(m + 10, 7));
     pay(s, sp("joon"), "Spoany Gym", 89000, "joon", "Membership", ago(m + 4, 7));
     ["hana", "minji", "jiho", "seoyeon", "taemin"].forEach((u, i) =>
@@ -410,15 +420,15 @@ export function seed(): Bank {
     );
   }
   deposit(s, "rt-minji", 600000, "Studio Ono", "Freelance logo", "minji", ago(40, 15));
-  for (let d = 70; d > 0; d -= 7) pay(s, "home", "E-mart", rand(60000, 140000), d % 2 ? "minji" : "joon", "Groceries", ago(d, 18));
+  for (let d = 70; d > 0; d -= 7) pay(s, "home", "E-mart", rand(60000, 140000), d % 2 ? "minji" : "joon", "Groceries", ago(d, 18), "food");
   const shops = ["Blue Bottle", "T-money", "Kyobo Books", "Olive Young", "GS25"];
   for (let d = 85, i = 0; d > 0; d -= 4, i++)
     pay(s, sp("minji"), shops[i % shops.length] ?? "GS25", rand(4500, 38000), "minji", "", ago(d, 8));
   transfer(s, sp("jiho"), "club-mat", 50000, "jiho", "Gear fund", ago(25, 21));
-  pay(s, "club-trips", "Jirisan cabin", 120000, "hana", "Deposit for October hike", ago(20));
-  pay(s, "club-mat", "Alpine Shop", 60000, "hana", "Ropes and first-aid kit", ago(12));
-  pay(s, "club-mkt", "Instagram ads", 40000, "hana", "Autumn recruiting", ago(9));
-  pay(s, "church", "Daesung Construction", 400000, "choi", "Roof repair", ago(33));
+  pay(s, "club-trips", "Jirisan cabin", 120000, "hana", "Deposit for October hike", ago(20), "events");
+  pay(s, "club-mat", "Alpine Shop", 60000, "hana", "Ropes and first-aid kit", ago(12), "equipment");
+  pay(s, "club-mkt", "Instagram ads", 40000, "hana", "Autumn recruiting", ago(9), "other");
+  pay(s, "church", "Daesung Construction", 400000, "choi", "Roof repair", ago(33), "other");
   transfer(s, "sv-minji", sp("minji"), 150000, "minji", "Concert tickets", ago(15));
 
   s.tx.sort((a, b) => a.ts - b.ts);
@@ -428,6 +438,12 @@ export function seed(): Bank {
 /* ---------- read model: everything a page asks about one state ---------- */
 
 export const NOT_FROM_SAVINGS = "Savings can’t go straight into a group. Move the money to spending first.";
+export const NOT_TO_ROUTER = "Savings can only go to your own spending or savings accounts, never to a router.";
+export const CASH_ONLY_SPENDING = "Cash can only be withdrawn from your own spending account.";
+
+// A consent request that was not answered within 7 days counts as denied. Checked whenever it is read.
+export const consentState = (c: Consent, now = Date.now()): ConsentState =>
+  c.state === "pending" && now - c.ts > CONSENT_ANSWER_MS ? "denied" : c.state;
 
 export type FlowRow = {
   user: string;
@@ -480,7 +496,7 @@ export class View {
   /* roles and rules */
 
   groupRole = (uid: string, g: Group | undefined): Role | null => {
-    if (!g || !uid) return null;
+    if (!g || !uid || g.dissolved) return null;
     if (g.owner === uid) return "owner";
     const m = g.members.find((x) => x.user === uid);
     return m && isActive(m) ? m.role : null;
@@ -490,7 +506,7 @@ export class View {
     ...g.members.filter(isActive).map((m) => ({ user: m.user, role: m.role as Role })),
   ];
   invitationsFor = (uid: string) =>
-    this.s.groups.filter((g) => g.members.some((m) => m.user === uid && m.state === "invited"));
+    this.s.groups.filter((g) => !g.dissolved && g.members.some((m) => m.user === uid && m.state === "invited"));
   isPayer = (uid: string, g: Group | undefined) => {
     const r = this.groupRole(uid, g);
     return r === "owner" || r === "payer";
@@ -519,7 +535,8 @@ export class View {
         if (!this.groupRole(uid, this.group(to.group))) return "Only members can send to this group number.";
         return from.type === "savings" ? NOT_FROM_SAVINGS : "";
       }
-      return to.owner === uid ? "" : "A router only accepts money from its owner.";
+      if (to.owner !== uid) return "A router only accepts money from its owner.";
+      return from.type === "savings" ? NOT_TO_ROUTER : "";
     }
     if (to.type === "owt") {
       if (!this.groupRole(uid, this.group(to.group))) return "Only members can send money to a group account.";
@@ -540,6 +557,23 @@ export class View {
         return "Only the owner and payers can pay from this group. Ask the owner to make you a payer.";
     } else if (a.owner !== uid) return "You can only pay from your own accounts.";
     if (amount > this.balance(a.id)) return `Insufficient balance. ${a.name} has ${won(this.balance(a.id))}.`;
+    return "";
+  };
+
+  // Why cash cannot be withdrawn, or '' when it can: only from the user's own spending account.
+  withdrawBlock = (uid: string, a: Account | undefined, amount = 0): string => {
+    if (!a) return "Choose an account.";
+    if (a.type !== "spending" || a.owner !== uid) return CASH_ONLY_SPENDING;
+    if (a.closed) return "This account is closed.";
+    if (amount > this.balance(a.id)) return `Insufficient balance. ${a.name} has ${won(this.balance(a.id))}.`;
+    return "";
+  };
+
+  // Why a group cannot be dissolved, or '' when it can: every account must hold ₩0.
+  dissolveBlock = (g: Group): string => {
+    const accts = this.groupAccounts(g.id);
+    if (accts.some((a) => this.balance(a.id) !== 0)) return "Every account of the group must hold ₩0 before the group can be dissolved.";
+    if (accts.some((a) => this.openFlagOn(a.id))) return "A transaction on one of the group’s accounts has an open dispute flag.";
     return "";
   };
 
@@ -570,13 +604,13 @@ export class View {
       const t = this.txById(f.tx);
       return !!t && (t.from === accountId || t.to === accountId);
     });
-  // Only the owner of a personal account, or the owner of the group, may flag.
+  // The owner of a personal account, or any active member of the group, may flag.
   canFlag = (uid: string, t: Tx | undefined) => {
     if (!t || !uid) return false;
     return [t.from, t.to].some((id) => {
       const x = this.target(id);
       if (!x) return false;
-      return x.group ? this.group(x.group)?.owner === uid : x.owner === uid;
+      return x.group ? !!this.groupRole(uid, this.group(x.group)) : x.owner === uid;
     });
   };
   consentValid = (adminId: string, flagId: string, subject: string, now = Date.now()) =>

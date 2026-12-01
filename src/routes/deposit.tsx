@@ -2,7 +2,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Icon, MoneyInput, SplitPreview, TargetOptions, Verdict } from "@/components/bank/ui";
-import { DEPOSIT_LIMIT, digits, isRouter, won, type Target, type View } from "@/lib/bank/core";
+import { digits, isRouter, won, type Target, type View } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
 import { useAct, useAuthed } from "@/lib/bank/store";
 
@@ -60,7 +60,7 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
           </label>
           <label className="field"><span>Amount (KRW)</span>
             <MoneyInput value={amount} onChange={setAmount} />
-            <small className="muted">Up to {won(DEPOSIT_LIMIT)} per deposit.</small>
+            <small className="muted">Any amount above ₩0, in whole won.</small>
           </label>
           <Verdict why={why} ok={toRouter ? "The deposit will be split by your router." : "Deposits to spending accounts are allowed."} />
           <button className="btn primary block" disabled={!!why}><Icon name="download" /> Deposit</button>

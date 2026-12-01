@@ -37,7 +37,8 @@ function RulesCard() {
       </table>
       <p className="muted small">
         Anyone can send to a spending account using its number. Money in a group only leaves as a payment by the owner or a
-        payer. Sending to a router or group number splits the amount by its rules.
+        payer. Sending to a router or group number splits the amount by its rules. Savings only go to your own spending
+        or savings accounts, never to a router.
       </p>
     </aside>
   );

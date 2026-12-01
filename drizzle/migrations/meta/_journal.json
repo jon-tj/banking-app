@@ -8,6 +8,13 @@
       "when": 1796125475544,
       "tag": "0000_create_bank_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796147694114,
+      "tag": "0001_bank_tables_per_collection",
+      "breakpoints": true
     }
   ]
 }

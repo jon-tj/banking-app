@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import {
-  FLAG_LABEL, PAGE_SIZE, TEMPLATES, TYPES, VIS, fmtDate, fmtMoney, initials, isRouter, won,
+  CATEGORY_LABEL, FLAG_LABEL, PAGE_SIZE, TEMPLATES, TYPES, VIS, fmtDate, fmtMoney, initials, isRouter, won,
   type Account, type Flag, type Group, type Period, type Router, type Target, type Tx, type View,
 } from "@/lib/bank/core";
 import { toast, useAct, useToasts } from "@/lib/bank/store";
@@ -223,6 +223,7 @@ function describeTx(v: View, t: Tx, inside: Set<string>, hideOthers: boolean): D
     title = t.payee ?? "Payment";
     ic = "send";
     sub.push(t.ref ? t.ref : "Payment");
+    if (t.category) sub.push(CATEGORY_LABEL[t.category]);
     if (inside.size > 1) sub.push(`from ${v.acct(t.from)?.name ?? ""}`);
   } else if (inc && groupSide(t.to)) {
     // A contribution: named after the member, not their private account.

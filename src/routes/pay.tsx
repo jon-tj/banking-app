@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Icon, MoneyInput, TargetOptions, Verdict } from "@/components/bank/ui";
-import { digits, isRouter, won, type View } from "@/lib/bank/core";
+import { CATEGORY_LABEL, PAY_CATEGORIES, digits, isRouter, won, type View } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
 import { useAct, useAuthed } from "@/lib/bank/store";
 
@@ -25,23 +25,31 @@ function PayForm({ v, pre }: { v: View; pre: string | undefined }) {
   const navigate = useNavigate();
   const act = useAct();
   const me = v.me;
-  const froms = [...v.myPersonal(), ...v.myGroups().flatMap((g) => v.groupAccounts(g.id))];
-  const [fromId, setFromId] = useState(pre || froms.find((a) => a.type === "spending")?.id || froms[0]?.id || "");
-  const [cash, setCash] = useState(false);
+  const [cash, setCashOn] = useState(false);
+  const spending = v.myPersonal().filter((x) => x.type === "spending");
+  // Cash comes only from your own spending accounts; payments also from groups.
+  const froms = cash ? spending : [...v.myPersonal(), ...v.myGroups().flatMap((g) => v.groupAccounts(g.id))];
+  const [fromId, setFromId] = useState(pre || spending[0]?.id || froms[0]?.id || "");
+  const [category, setCategory] = useState("");
+  const setCash = (on: boolean) => {
+    setCashOn(on);
+    if (on && !spending.some((x) => x.id === fromId)) setFromId(spending[0]?.id ?? "");
+  };
   const [payee, setPayee] = useState("");
   const [ref, setRef] = useState("");
   const [amount, setAmount] = useState("");
 
   const a = v.acct(fromId);
   const amt = digits(amount);
-  const why = v.payBlock(me, a, amt);
+  const needsCategory = !cash && !!a?.group;
+  const why = cash ? v.withdrawBlock(me, a, amt) : v.payBlock(me, a, amt) || (needsCategory && !category ? "Choose a category for this payment." : "");
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     if (!a) return;
     const ok = cash
       ? await act("withdraw", [a.id, amt], `Withdrew ${won(amt)}`)
-      : await act("pay", [a.id, payee, ref, amt], `Paid ${won(amt)} to ${payee.trim()}`);
+      : await act("pay", [a.id, payee, ref, amt, needsCategory ? category : ""], `Paid ${won(amt)} to ${payee.trim()}`);
     if (ok === null) return;
     if (a.group) void navigate({ to: "/group/$id", params: { id: a.group } });
     else void navigate({ to: "/account/$id", params: { id: a.id } });
@@ -58,7 +66,7 @@ function PayForm({ v, pre }: { v: View; pre: string | undefined }) {
           </div>
           <label className="field"><span>{cash ? "Withdraw from" : "Pay from"}</span>
             <select name="from" value={fromId} onChange={(e) => setFromId(e.target.value)}>
-              <TargetOptions v={v} list={froms} block={(x) => (isRouter(x) ? "" : v.payBlock(me, x))} />
+              <TargetOptions v={v} list={froms} block={(x) => (isRouter(x) ? "" : cash ? v.withdrawBlock(me, x) : v.payBlock(me, x))} />
             </select>
             <small className="bal-hint">{a ? `Balance ${won(v.balance(a.id))}` : ""}</small>
           </label>
@@ -70,6 +78,15 @@ function PayForm({ v, pre }: { v: View; pre: string | undefined }) {
                 <input name="payee" autoComplete="off" placeholder="Name of shop or person" value={payee} onChange={(e) => setPayee(e.target.value)} />
               </label>
               <div className="quickpick">{PAYEES.map((p) => <button key={p} type="button" className="tag" onClick={() => setPayee(p)}>{p}</button>)}</div>
+              {needsCategory && (
+                <label className="field"><span>Category</span>
+                  <select name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="">Choose…</option>
+                    {PAY_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+                  </select>
+                  <small className="muted">Every payment from a group account says what it was for.</small>
+                </label>
+              )}
               <label className="field"><span>Reference <span className="muted">(optional)</span></span>
                 <input name="ref" maxLength={60} autoComplete="off" value={ref} onChange={(e) => setRef(e.target.value)} />
               </label>
@@ -85,6 +102,7 @@ function PayForm({ v, pre }: { v: View; pre: string | undefined }) {
             <li><Icon name="check" className="ok" /><span>Your spending accounts — only you</span></li>
             <li><Icon name="check" className="ok" /><span>Group accounts — the owner and <em>payers</em></span></li>
             <li><Icon name="x" className="no" /><span>Savings — never; move money to spending first</span></li>
+            <li><Icon name="check" className="ok" /><span>Cash — only from your own spending accounts</span></li>
           </ul>
           <p className="muted small">No account can go below ₩0: a payment or withdrawal larger than the balance is rejected.</p>
         </aside>

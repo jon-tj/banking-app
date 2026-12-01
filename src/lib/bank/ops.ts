@@ -6,7 +6,7 @@
    operation changes nothing (CR-04). */
 
 import {
-  BLOCK_MS, CONSENT_MS, DEPOSIT_LIMIT, SESSION_MS, TEMPLATES, VIS, View, deposit, fmtTime, isActive, isRouter, makeNo,
+  BLOCK_MS, CONSENT_MS, SESSION_MS, TEMPLATES, VIS, View, consentState, deposit, fmtTime, isActive, isCategory, isRouter, makeNo,
   pay, transfer,
   type Account, type AccountType, type Bank, type FlagOutcome, type Group, type MemberRole, type Rule, type TemplateKey, type Visibility,
 } from "./core";
@@ -288,7 +288,7 @@ export function invite(s: Bank, uid: string, gid: string, email: string, roleIn:
   if (!user) return NO_SUCH_USER;
   if (user === g.owner || g.members.some((m) => m.user === user && (isActive(m) || m.state === "invited")))
     return "This user is already a member or invited.";
-  g.members = g.members.filter((m) => m.user !== user); // replaces a declined invitation
+  g.members = g.members.filter((m) => m.user !== user); // a declined, left or removed user is invited again
   g.members.push({ user, role, state: "invited", invited: Date.now() });
   log(s, uid, `Invited ${name(s, user)} as ${role}`, gid);
   return "";
@@ -297,10 +297,11 @@ export function invite(s: Bank, uid: string, gid: string, email: string, roleIn:
 export function removeMember(s: Bank, uid: string, gid: string, user: string): string {
   const g = ownedGroup(s, uid, gid);
   if (typeof g === "string") return g;
-  const m = g.members.find((x) => x.user === user);
+  const m = g.members.find((x) => x.user === user && (isActive(x) || x.state === "invited"));
   if (!m) return user === g.owner ? "The owner can’t be removed from the group." : NOT_FOUND;
-  g.members = g.members.filter((x) => x.user !== user);
-  log(s, uid, m.state === "invited" ? `Withdrew the invitation to ${name(s, user)}` : `Removed ${name(s, user)}`, gid);
+  const invited = m.state === "invited";
+  m.state = "removed";
+  log(s, uid, invited ? `Withdrew the invitation to ${name(s, user)}` : `Removed ${name(s, user)}`, gid);
   return "";
 }
 
@@ -347,8 +348,23 @@ export function leaveGroup(s: Bank, uid: string, gid: string): string {
   const g = s.groups.find((x) => x.id === gid);
   if (!g || !as(s, uid).groupRole(uid, g)) return NOT_FOUND;
   if (g.owner === uid) return "The owner can’t leave the group.";
-  g.members = g.members.filter((m) => m.user !== uid);
+  const m = g.members.find((x) => x.user === uid && isActive(x));
+  if (m) m.state = "left";
   log(s, uid, `${name(s, uid)} left the group`, gid);
+  return "";
+}
+
+/** The owner dissolves the group once every account holds ₩0: the accounts close, the history stays. */
+export function dissolveGroup(s: Bank, uid: string, gid: string): string {
+  const g = ownedGroup(s, uid, gid);
+  if (typeof g === "string") return g;
+  const v = as(s, uid);
+  const why = v.dissolveBlock(g);
+  if (why) return why;
+  for (const a of v.groupAccounts(gid)) a.closed = true;
+  for (const m of g.members) if (m.state === "invited") m.state = "removed";
+  log(s, uid, "Dissolved the group", gid);
+  g.dissolved = Date.now();
   return "";
 }
 
@@ -370,7 +386,6 @@ export function doTransfer(s: Bank, uid: string, fromId: string, to: string, amo
 
 export function doDeposit(s: Bank, uid: string, toId: string, amount: number, payer: string, memo: string): string {
   if (!whole(amount)) return AMOUNT;
-  if (amount > DEPOSIT_LIMIT) return `Deposits are limited to ₩${DEPOSIT_LIMIT.toLocaleString("en-US")}.`;
   const v = as(s, uid);
   const t = v.target(toId);
   const why = v.depositBlock(uid, t && !isRouter(t) && t.closed ? undefined : t);
@@ -379,7 +394,7 @@ export function doDeposit(s: Bank, uid: string, toId: string, amount: number, pa
   return "";
 }
 
-export function doPay(s: Bank, uid: string, fromId: string, payee: string, ref: string, amount: number): string {
+export function doPay(s: Bank, uid: string, fromId: string, payee: string, ref: string, amount: number, category = ""): string {
   const v = as(s, uid);
   const a = v.acct(fromId);
   // An account the user has no access to is answered like one that does not exist.
@@ -388,13 +403,22 @@ export function doPay(s: Bank, uid: string, fromId: string, payee: string, ref: 
   if (!whole(amount)) return AMOUNT;
   const why = v.payBlock(uid, a, amount);
   if (why) return why;
-  pay(s, a.id, payee.trim(), amount, uid, ref.trim().slice(0, 60));
+  // A payment from a group account says what it was for.
+  if (a.group && !isCategory(category)) return "Choose a category for this payment.";
+  pay(s, a.id, payee.trim(), amount, uid, ref.trim().slice(0, 60), undefined, a.group && isCategory(category) ? category : undefined);
   return "";
 }
 
-/** A withdrawal is a payment to the acting user. */
-export const doWithdraw = (s: Bank, uid: string, fromId: string, amount: number) =>
-  doPay(s, uid, fromId, name(s, uid), "cash withdrawal", amount);
+/** A withdrawal is a payment to the acting user, from their own spending account only. */
+export function doWithdraw(s: Bank, uid: string, fromId: string, amount: number): string {
+  if (!whole(amount)) return AMOUNT;
+  const v = as(s, uid);
+  const a = v.acct(fromId);
+  const why = v.withdrawBlock(uid, a, amount);
+  if (why || !a) return why || "Choose an account.";
+  pay(s, a.id, name(s, uid), amount, uid, "cash withdrawal");
+  return "";
+}
 
 /* ---------- FR-11: flags ---------- */
 
@@ -445,7 +469,7 @@ export function requestConsent(s: Bank, uid: string, id: string, flagId: string,
   const v = as(s, uid);
   if (!v.flagSubjects(f).includes(subject)) return "Consent can only be asked from a client involved in the flag.";
   const now = Date.now();
-  if (s.consents.some((c) => c.admin === uid && c.flag === flagId && c.subject === subject && (c.state === "pending" || v.consentValid(uid, flagId, subject, now))))
+  if (s.consents.some((c) => c.admin === uid && c.flag === flagId && c.subject === subject && (consentState(c, now) === "pending" || v.consentValid(uid, flagId, subject, now))))
     return "A request for this client is already pending or granted.";
   s.consents.push({ id, flag: flagId, subject, admin: uid, state: "pending", ts: now });
   log(s, uid, "Requested consent to see a client’s details");
@@ -454,7 +478,7 @@ export function requestConsent(s: Bank, uid: string, id: string, flagId: string,
 
 export function decideConsent(s: Bank, uid: string, consentId: string, grant: boolean, now = Date.now()): string {
   const c = s.consents.find((x) => x.id === consentId && x.subject === uid);
-  if (!c || c.state !== "pending") return NOT_FOUND;
+  if (!c || consentState(c, now) !== "pending") return NOT_FOUND; // unanswered for 7 days: already denied
   c.state = grant ? "granted" : "denied";
   if (grant) c.expiresAt = now + CONSENT_MS;
   log(s, uid, grant ? "Granted consent to see personal details" : "Denied consent to see personal details");
