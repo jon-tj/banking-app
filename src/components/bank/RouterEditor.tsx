@@ -1,6 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import { digits, fmtMoney, fmtTime, ruleActive, won, type Router, type Rule, type Target, type View } from "@/lib/bank/core";
+import {
+  RULE_MAX, currentVersion, digits, fmtMoney, fmtTime, ruleActive, won,
+  type Router, type RouterScope, type RouterVersion, type Rule, type Target, type View,
+} from "@/lib/bank/core";
 import { toast, useAct } from "@/lib/bank/store";
 
 import { Icon, MoneyInput, SplitPreview } from "./ui";
@@ -9,10 +12,17 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
   v: View; rt: Router; targets: Target[]; restTargets?: Target[]; canEdit: boolean; head: ReactNode;
 }) {
   const act = useAct();
-  const fresh = () => ({ rest: rt.rest, rules: rt.rules.map((r) => ({ to: r.to, mode: r.mode, value: r.value })) });
+  const fresh = () => ({
+    rest: rt.rest, scope: (rt.scope ?? "all") as RouterScope,
+    rules: rt.rules.map((r) => ({ to: r.to, mode: r.mode, value: r.value })),
+  });
   const [draft, setDraft] = useState(fresh);
   const [drag, setDrag] = useState<number | null>(null);
   const [sample, setSample] = useState(rt.group ? "30,000" : "3,000,000");
+  const [sampleSalary, setSampleSalary] = useState(true);
+  const versions = [...(rt.versions ?? [])].reverse();
+  const now = currentVersion(rt);
+  const full = draft.rules.length >= RULE_MAX;
   const setRule = (i: number, patch: Partial<Rule>) =>
     setDraft((d) => ({ ...d, rules: d.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
 
@@ -40,7 +50,8 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
     if (draft.rules.some((r) => !r.to)) return toast("Choose an account for every rule.", "error");
     if (draft.rules.some((r) => r.value <= 0)) return toast("Every rule needs a value above zero.", "error");
     const over = draft.rules.reduce((sum, r) => sum + (r.mode === "pct" ? r.value : 0), 0) > 100;
-    void act("saveRouter", [rt.id, draft.rules, draft.rest],
+    if (draft.rules.length > RULE_MAX) return toast(`A router can have at most ${RULE_MAX} rules.`, "error");
+    void act("saveRouter", [rt.id, draft.rules, draft.rest, draft.scope],
       over ? "Rules saved. The percentages add up to more than 100%, so later rules may receive less or nothing." : "Rules saved");
   };
 
@@ -101,10 +112,21 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
             }) : <p className="muted small">No rules yet: everything goes to the account below.</p>}
           </div>
           {canEdit && (
-            <button type="button" className="btn ghost"
+            <button type="button" className="btn ghost" disabled={full}
               onClick={() => setDraft((d) => ({ ...d, rules: [...d.rules, { to: "", mode: "pct", value: 10 }] }))}>
               <Icon name="plus" /> Add rule
             </button>
+          )}
+          {canEdit && full && <p className="muted small">A router can have at most {RULE_MAX} rules.</p>}
+          {!rt.group && (
+            <label className="field">
+              <span>Applies to</span>
+              <select name="scope" disabled={!canEdit} value={draft.scope} onChange={(e) => setDraft((d) => ({ ...d, scope: e.target.value === "salary" ? "salary" : "all" }))}>
+                <option value="all">Every incoming amount</option>
+                <option value="salary">Salary only</option>
+              </select>
+              {draft.scope === "salary" && <small className="muted">Only a deposit marked “This is my salary” is split. Anything else goes entirely to the account below.</small>}
+            </label>
           )}
           <label className="field rest">
             <span>Everything left goes to</span>
@@ -124,7 +146,12 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
         <aside className="card side">
           <h3>Preview</h3>
           <label className="field"><span>If this arrives</span><MoneyInput value={sample} onChange={setSample} /></label>
-          <SplitPreview v={v} rt={{ owner: rt.owner, ...draft }} amount={digits(sample)} />
+          {draft.scope === "salary" && (
+            <label className="switch">
+              <input type="checkbox" checked={sampleSalary} onChange={(e) => setSampleSalary(e.target.checked)} /><span /> It is a salary deposit
+            </label>
+          )}
+          <SplitPreview v={v} rt={{ owner: rt.owner, ...draft }} amount={digits(sample)} salary={sampleSalary} />
           <p className="muted small">Rules are applied top to bottom. Each percentage is taken of the full amount received, and no rule takes more than what is still left.</p>
         </aside>
       </div>
@@ -143,15 +170,49 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
                   <strong>{won(d.amount)}</strong>
                 </div>
                 <ul>
-                  {v.s.tx.filter((t) => t.via === d.id).map((t) => (
-                    <li key={t.id}><span>↳ {v.label(t.to)} <span className="muted small">{t.memo}</span></span><span>{won(t.amount)}</span></li>
-                  ))}
+                  {v.s.tx.filter((t) => t.via === d.id).flatMap((t) => [
+                    <li key={t.id}>
+                      <span>↳ {v.label(t.to)} <span className="muted small">{t.memo}{t.rv ? ` · rules version ${t.rv}` : ""}</span></span><span>{won(t.amount)}</span>
+                    </li>,
+                    // A share sent to a group's router, split again by that router.
+                    ...v.s.tx.filter((x) => x.via === t.id).map((x) => (
+                      <li key={x.id} style={{ paddingLeft: 18 }}>
+                        <span>↳ {v.label(x.to)} <span className="muted small">{x.memo}{x.rv ? ` · group rules version ${x.rv}` : ""}</span></span><span>{won(x.amount)}</span>
+                      </li>
+                    )),
+                  ])}
                 </ul>
               </li>
             ))}
           </ul>
         ) : <div className="empty-sm">Nothing received yet.</div>}
       </section>
+      <section className="card">
+        <div className="side-head"><h3>Rule versions</h3><span className="muted small">Every save is kept. Past versions can’t be changed.</span></div>
+        {versions.length ? (
+          <ul className="routed">
+            {versions.map((ver) => <VersionRow key={ver.n} v={v} ver={ver} current={ver.n === now?.n} personal={!rt.group} />)}
+          </ul>
+        ) : <div className="empty-sm">No version saved yet.</div>}
+      </section>
     </>
+  );
+}
+
+function VersionRow({ v, ver, current, personal }: { v: View; ver: RouterVersion; current: boolean; personal: boolean }) {
+  return (
+    <li>
+      <div className="routed-head">
+        <span><strong>Version {ver.n}</strong> <span className="muted small">saved {fmtTime(ver.ts)}</span></span>
+        <span className={`role ${current ? "invited" : ""}`}>{current ? "In use" : "Past version"}</span>
+      </div>
+      <ul>
+        {ver.rules.map((r, i) => (
+          <li key={i}><span>{i + 1}. {v.label(r.to)}</span><span>{r.mode === "pct" ? `${r.value}%` : won(r.value)}</span></li>
+        ))}
+        <li><span>Everything left → {v.label(ver.rest)}</span><span /></li>
+        {personal && <li><span className="muted small">Applies to {ver.scope === "salary" ? "salary only" : "every incoming amount"}</span><span /></li>}
+      </ul>
+    </li>
   );
 }

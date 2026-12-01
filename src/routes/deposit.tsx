@@ -29,6 +29,7 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
   const [payer, setPayer] = useState("Hanbit Design");
   const [memo, setMemo] = useState("Salary");
   const [amount, setAmount] = useState("3,000,000");
+  const [salary, setSalary] = useState(true);
 
   const t = v.target(toId);
   const toRouter = isRouter(t);
@@ -38,7 +39,7 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     if (!t) return;
-    const ok = await act("deposit", [t.id, amt, payer, memo], toRouter ? `${won(amt)} received and split by your router` : `${won(amt)} deposited`);
+    const ok = await act("deposit", [t.id, amt, payer, memo, salary], toRouter ? `${won(amt)} received and split by your router` : `${won(amt)} deposited`);
     if (ok === null) return;
     if (toRouter) void navigate({ to: "/router" });
     else void navigate({ to: "/account/$id", params: { id: t.id } });
@@ -62,14 +63,19 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
             <MoneyInput value={amount} onChange={setAmount} />
             <small className="muted">Any amount above ₩0, in whole won.</small>
           </label>
-          <Verdict why={why} ok={toRouter ? "The deposit will be split by your router." : "Deposits to spending accounts are allowed."} />
+          <label className="switch">
+            <input type="checkbox" name="salary" checked={salary} onChange={(e) => setSalary(e.target.checked)} /><span /> This is my salary
+          </label>
+          <Verdict why={why} ok={!toRouter ? "Deposits to spending accounts are allowed."
+            : rt?.scope === "salary" && !salary ? "Your router splits salary only: this deposit goes entirely to the remainder account."
+            : "The deposit will be split by your router."} />
           <button className="btn primary block" disabled={!!why}><Icon name="download" /> Deposit</button>
         </form>
         <aside className="card side">
           {toRouter && rt ? (
             <>
               <h3><Icon name="split" /> How it will be split</h3>
-              <SplitPreview v={v} rt={rt} amount={amt} />
+              <SplitPreview v={v} rt={rt} amount={amt} salary={salary} />
               <Link className="btn block" to="/router">Edit router rules</Link>
             </>
           ) : (

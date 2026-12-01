@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 
 import {
   CATEGORY_LABEL, FLAG_LABEL, PAGE_SIZE, TEMPLATES, TYPES, VIS, fmtDate, fmtMoney, initials, isRouter, won,
-  type Account, type Flag, type Group, type Period, type Router, type Target, type Tx, type View,
+  type Account, type Flag, type Group, type Period, type Splittable, type Target, type Tx, type View,
 } from "@/lib/bank/core";
 import { toast, useAct, useToasts } from "@/lib/bank/store";
 
@@ -316,7 +316,7 @@ export function ActivityCard({ v, ids, hideOthers = false, note = "Every entry s
     <section className="card">
       <div className="side-head"><h3>Activity</h3><span className="muted small">{note}</span></div>
       <div className="controls filters">
-        <div className="seg mini" role="group" aria-label="Show">{tab("all", "All")}{tab("in", "Money in")}{tab("out", "Payments")}</div>
+        <div className="seg mini" role="group" aria-label="Show">{tab("all", "All")}{tab("in", "Money in")}{tab("out", "Money out")}</div>
         <div className="seg mini" role="group" aria-label="Activity period">{per("30", "30 days")}{per("90", "90 days")}{per("all", "All time")}</div>
         <input className="search" aria-label="Filter by counterparty" placeholder="Counterparty…" value={who} onChange={(e) => { setWho(e.target.value); setAll(false); }} />
       </div>
@@ -338,12 +338,13 @@ export function ActivityCard({ v, ids, hideOthers = false, note = "Every entry s
 
 /* ---------- router split preview ---------- */
 
-export function SplitPreview({ v, rt, amount }: { v: View; rt: Pick<Router, "owner" | "rules" | "rest">; amount: number }) {
+export function SplitPreview({ v, rt, amount, salary = true }: { v: View; rt: Splittable; amount: number; salary?: boolean }) {
   if (!amount) return <p className="muted small">Enter an amount to see the split.</p>;
   return (
     <ul className="split">
-      {v.split(rt, amount).map((p, i) => {
+      {v.split(rt, amount, salary).map((p, i) => {
         const a = v.acct(p.to);
+        const again = v.routerById(p.to);
         return (
           <li key={i} className={a ? "t-" + a.type : ""}>
             <span className="split-bar"><span style={{ width: `${(p.amount / amount) * 100}%` }} /></span>
@@ -351,6 +352,13 @@ export function SplitPreview({ v, rt, amount }: { v: View; rt: Pick<Router, "own
               <span>{v.label(p.to)} <span className="muted small nowrap">{p.why}</span></span>
               <strong>{won(p.amount)}</strong>
             </span>
+            {again && (
+              <ul className="split-again">
+                {v.split(again, p.amount).map((q, j) => (
+                  <li key={j}><span>↳ {v.acct(q.to)?.name ?? v.label(q.to)} <span className="muted small nowrap">{q.why}</span></span><span>{won(q.amount)}</span></li>
+                ))}
+              </ul>
+            )}
           </li>
         );
       })}

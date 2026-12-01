@@ -60,7 +60,8 @@ export function project(s: Bank, uid: string): Bank | null {
 
   for (const g of active) {
     const owner = g.owner === uid;
-    groups.set(g.id, owner ? g : { ...g, members: g.members.filter(isActive) });
+    // The rule offered with an invitation is between the owner and the invited user.
+    groups.set(g.id, owner ? g : { ...g, members: g.members.filter(isActive).map((m) => (m.user === uid ? m : { ...m, offerMode: undefined, offerValue: undefined })) });
     addUser(g.owner, true);
     for (const m of g.members) if (owner || isActive(m)) addUser(m.user, true);
   }

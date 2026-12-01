@@ -23,8 +23,15 @@ const side = (v: View, id: string | undefined) => {
   return `${x.no}${g ? ` · group ${g.name}` : x.owner ? ` · ${v.user(x.owner)?.name ?? ""}` : ""}`;
 };
 
+// A row of the search, with the administrator's own way to open a flag on it (FR-12).
 function TxLine({ v, t }: { v: View; t: Tx }) {
+  const act = useAct();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const flag = v.flagOf(t.id);
+  const mayFlag = !flag || flag.state === "resolved";
   return (
+    <>
     <tr>
       <td className="nowrap">{fmtTime(t.ts)}</td>
       <td>{t.type}</td>
@@ -32,7 +39,26 @@ function TxLine({ v, t }: { v: View; t: Tx }) {
       <td>{who(v, t.actor)}</td>
       <td>{t.type === "deposit" ? (t.payer ?? "—") : side(v, t.from)}</td>
       <td>{t.type === "payment" ? `${t.payee ?? ""}${t.ref ? ` · ${t.ref}` : ""}` : side(v, t.to)}</td>
+      <td className="nowrap">
+        {flag && <FlagChip f={flag} />}
+        {mayFlag && <button type="button" className="btn" aria-label={`Flag the ${t.type} of ${won(t.amount)}`} onClick={() => setOpen((o) => !o)}><Icon name="flag" /> Flag</button>}
+      </td>
     </tr>
+    {open && mayFlag && (
+      <tr>
+        <td colSpan={7}>
+          <form className="rename"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              void act("flagTx", [t.id, reason], "Flag opened. You are recorded as its reporter.").then((ok) => { if (ok !== null) { setOpen(false); setReason(""); } });
+            }}>
+            <input autoFocus aria-label="Why do you flag this transaction?" placeholder="Why do you flag this transaction?" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <button className="btn primary">Open flag</button>
+          </form>
+        </td>
+      </tr>
+    )}
+    </>
   );
 }
 
@@ -40,6 +66,7 @@ function FlagPanel({ v, f }: { v: View; f: Flag }) {
   const act = useAct();
   const session = useSession();
   const [note, setNote] = useState("");
+  const [why, setWhy] = useState("");
   const [shown, setShown] = useState<Record<string, { name: string; email: string }>>({});
   const t = v.txById(f.tx);
   const move = async (to: "review" | FlagOutcome) => {
@@ -81,13 +108,20 @@ function FlagPanel({ v, f }: { v: View; f: Flag }) {
                 </span>
                 {valid ? (
                   <button type="button" className="btn" onClick={() => void reveal(uid)}>Show details</button>
-                ) : last?.state === "pending" ? null : (
-                  <button type="button" className="btn" onClick={() => void act("requestConsent", [f.id, uid], "Consent requested")}>Request consent</button>
+                ) : last?.state === "pending" || f.state !== "review" ? null : (
+                  <button type="button" className="btn"
+                    onClick={() => void act("requestConsent", [f.id, uid, why], "Consent requested").then((ok) => { if (ok !== null) setWhy(""); })}>Request consent</button>
                 )}
               </li>
             );
           })}
         </ul>
+        {!v.flagSubjects(f).length && <p className="muted small">No client is involved besides the account holders.</p>}
+        {f.state === "review" ? (
+          <label className="field" style={{ marginTop: 8 }}><span>Reason for a consent request <span className="muted">(the client reads it)</span></span>
+            <input maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why you need to see the client’s details" />
+          </label>
+        ) : f.state === "open" ? <p className="muted small">Consent can be requested once the flag is under review.</p> : null}
       </div>
       {f.state !== "resolved" && (
         <>
@@ -150,7 +184,7 @@ function AdminPage() {
         </div>
         <div className="scroll-x">
           <table className="admin-table">
-            <thead><tr><th>Time</th><th>Type</th><th className="num">Amount</th><th>Acting user</th><th>From</th><th>To</th></tr></thead>
+            <thead><tr><th>Time</th><th>Type</th><th className="num">Amount</th><th>Acting user</th><th>From</th><th>To</th><th>Flag</th></tr></thead>
             <tbody>{(all ? results : results.slice(0, 50)).map((t) => <TxLine key={t.id} v={v} t={t} />)}</tbody>
           </table>
         </div>

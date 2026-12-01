@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Avatar, Icon, TemplateChip, TypeChip, VisChip } from "@/components/bank/ui";
 import { ROLES, VIS, won, type Account, type Group, type View } from "@/lib/bank/core";
@@ -46,6 +46,36 @@ function GroupCard({ v, g }: { v: View; g: Group }) {
   );
 }
 
+// An invitation, with the rule it offers (Couple partner) and the choice to add it on accepting.
+function InviteCard({ v, g, onAnswer }: { v: View; g: Group; onAnswer: (accept: boolean, withRule: boolean) => void }) {
+  const [withRule, setWithRule] = useState(false);
+  const m = g.members.find((x) => x.user === v.me);
+  const offer = m?.offerMode && m.offerValue ? (m.offerMode === "pct" ? `${m.offerValue}%` : won(m.offerValue)) : "";
+  return (
+    <div className="card invite-card">
+      <div className="acct-chips"><TemplateChip g={g} /><VisChip g={g} /></div>
+      <h3>{g.name}</h3>
+      <p className="muted">
+        {v.user(g.owner)?.name} invites you as a <strong>{m?.role}</strong>:{" "}
+        {m?.role === "payer" ? "you can send money in and pay from the group" : "you can send money in and see the group’s balance and payments"}.
+      </p>
+      <p className="note"><Icon name={VIS[g.visibility].icon} /><span><strong>{VIS[g.visibility].label}:</strong> {VIS[g.visibility].text}</span></p>
+      {offer && (
+        <>
+          <p className="note"><Icon name="split" /><span><strong>Offered rule:</strong> {offer} of every income you receive → {g.name}, through your own router.</span></p>
+          <label className="switch">
+            <input type="checkbox" checked={withRule} onChange={(e) => setWithRule(e.target.checked)} /><span /> Also add this rule to my router
+          </label>
+        </>
+      )}
+      <div className="row end">
+        <button type="button" className="btn" onClick={() => onAnswer(false, false)}>Decline</button>
+        <button type="button" className="btn primary" onClick={() => onAnswer(true, withRule)}><Icon name="check" /> Accept and join</button>
+      </div>
+    </div>
+  );
+}
+
 function Home() {
   const v = useAuthed();
   const navigate = useNavigate();
@@ -64,8 +94,9 @@ function Home() {
   const rt = v.routerOf(me);
   const hour = new Date().getHours();
 
-  const answer = async (g: Group, accept: boolean) => {
-    const ok = await act("answerInvite", [g.id, accept], accept ? `You joined ${g.name}` : `Invitation to ${g.name} declined`);
+  const answer = async (g: Group, accept: boolean, withRule: boolean) => {
+    const ok = await act("answerInvite", [g.id, accept, withRule],
+      !accept ? `Invitation to ${g.name} declined` : withRule ? `You joined ${g.name} and the rule was added to your router` : `You joined ${g.name}`);
     if (ok !== null && accept) void navigate({ to: "/group/$id", params: { id: g.id } });
   };
 
@@ -118,24 +149,7 @@ function Home() {
         <section className="sect">
           <div className="sect-head"><h2>Invitations</h2><span className="muted small">You join a group only if you accept.</span></div>
           <div className="invites">
-            {invites.map((g) => {
-              const m = g.members.find((x) => x.user === me);
-              return (
-                <div className="card invite-card" key={g.id}>
-                  <div className="acct-chips"><TemplateChip g={g} /><VisChip g={g} /></div>
-                  <h3>{g.name}</h3>
-                  <p className="muted">
-                    {v.user(g.owner)?.name} invites you as a <strong>{m?.role}</strong>:{" "}
-                    {m?.role === "payer" ? "you can send money in and pay from the group" : "you can send money in and see the group’s balance and payments"}.
-                  </p>
-                  <p className="note"><Icon name={VIS[g.visibility].icon} /><span><strong>{VIS[g.visibility].label}:</strong> {VIS[g.visibility].text}</span></p>
-                  <div className="row end">
-                    <button type="button" className="btn" onClick={() => void answer(g, false)}>Decline</button>
-                    <button type="button" className="btn primary" onClick={() => void answer(g, true)}><Icon name="check" /> Accept and join</button>
-                  </div>
-                </div>
-              );
-            })}
+            {invites.map((g) => <InviteCard key={g.id} v={v} g={g} onAnswer={(accept, withRule) => void answer(g, accept, withRule)} />)}
           </div>
         </section>
       )}

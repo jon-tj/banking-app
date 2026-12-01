@@ -45,7 +45,10 @@ function RouterPage() {
 
   return (
     <RouterEditor key={JSON.stringify(rt)} v={v} rt={rt} canEdit
-      targets={[...v.myPersonal(), ...v.myGroups().flatMap((g) => v.groupAccounts(g.id))]}
+      targets={[...v.myPersonal(), ...v.myGroups().flatMap((g) => {
+        const own = v.groupRouter(g.id);
+        return [...v.groupAccounts(g.id), ...(own ? [own] : [])];
+      })]}
       restTargets={v.myPersonal()}
       head={
         <>

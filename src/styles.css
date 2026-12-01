@@ -557,6 +557,8 @@
   .split-bar span { display: block; height: 100%; background: var(--c); border-radius: 99px; }
   .split-row { display: flex; justify-content: space-between; gap: 10px; font-size: .88rem; }
   .split-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .split-again { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; display: flex; flex-direction: column; gap: 2px; font-size: .82rem; color: var(--ink-2); }
+  .split-again li { display: flex; justify-content: space-between; gap: 10px; }
 
   /* ---------- router ---------- */
 

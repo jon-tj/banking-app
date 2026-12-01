@@ -34,6 +34,9 @@ export type Member = {
   state?: "active" | "invited" | "declined" | "left" | "removed" | undefined;
   invited?: number | undefined;
   joined?: number | undefined;
+  // The router rule offered with the invitation (Couple partner): a share of every income.
+  offerMode?: Rule["mode"] | undefined;
+  offerValue?: number | undefined;
 };
 export type Visibility = "members" | "private";
 export type TemplateKey = "couple" | "club" | "church" | "custom";
@@ -48,6 +51,11 @@ export type Group = {
   dissolved?: number | undefined; // when the owner dissolved the group; its history stays
 };
 export type Rule = { to: string; mode: "pct" | "fixed"; value: number };
+export const RULE_MAX = 10; // the most rules one router can hold
+// "salary": only a deposit marked as salary is split; anything else goes to the remainder account.
+export type RouterScope = "all" | "salary";
+/** The rules as they were saved at one moment. Never changed afterwards. */
+export type RouterVersion = { n: number; ts: number; rest: string; scope: RouterScope; rules: Rule[] };
 export type Router = {
   id: string;
   no: string;
@@ -55,6 +63,8 @@ export type Router = {
   rules: Rule[];
   owner?: string | undefined;
   group?: string | undefined;
+  scope?: RouterScope | undefined;
+  versions?: RouterVersion[] | undefined;
 };
 export type Tx = {
   id: string;
@@ -70,6 +80,8 @@ export type Tx = {
   memo?: string | undefined;
   via?: string | undefined;
   category?: PayCategory | undefined; // required for payments from a group account
+  salary?: boolean | undefined; // a deposit the client marked as their salary
+  rv?: number | undefined; // the rule version of the router that made this split
 };
 export type User = {
   id: string;
@@ -106,6 +118,7 @@ export type Consent = {
   state: ConsentState;
   ts: number;
   expiresAt?: number | undefined;
+  reason?: string | undefined; // why the administrator asks; shown to the client
   about?: string | undefined; // what the flag concerns; filled in for the client being asked
 };
 export type LogEntry = { ts: number; actor: string; text: string; group?: string | undefined };
@@ -261,9 +274,17 @@ export function addTx(s: Bank, t: Omit<Tx, "id" | "ts"> & { ts?: number | undefi
   return rec;
 }
 
-// A rule is inactive while its target is closed, or is an account of a group in
-// which the router's owner is not an active member. It takes nothing.
+// A rule is inactive while its target is closed, or is an account or the router
+// of a group in which the router's owner is not an active member. It takes nothing.
+// Only a personal router may point to a group router, so a split never goes
+// deeper than two levels.
 export function ruleActive(s: Bank, rt: Pick<Router, "owner">, rule: Rule) {
+  const next = s.routers.find((x) => x.id === rule.to);
+  if (next) {
+    if (!rt.owner || !next.group) return false;
+    const g = s.groups.find((x) => x.id === next.group);
+    return !!g && !g.dissolved && (g.owner === rt.owner || g.members.some((m) => m.user === rt.owner && isActive(m)));
+  }
   const a = s.accounts.find((x) => x.id === rule.to);
   if (!a || a.closed) return false;
   if (!rt.owner || !a.group) return true;
@@ -275,9 +296,14 @@ export type SplitPart = { to: string; amount: number; why: string; rest?: boolea
 
 // Rules are applied in order. A percentage is taken of the amount received,
 // rounded down; each rule takes at most what is still left (DR-05).
-export function splitPlan(s: Bank, rt: Pick<Router, "owner" | "rules" | "rest">, amount: number): SplitPart[] {
+// A personal router with the scope "salary only" sends anything that is not a
+// salary deposit entirely to its remainder account.
+export type Splittable = Pick<Router, "owner" | "rules" | "rest"> & { scope?: RouterScope | undefined };
+export function splitPlan(s: Bank, rt: Splittable, amount: number, salary = true): SplitPart[] {
   let left = amount;
   const out: SplitPart[] = [];
+  if (rt.owner && rt.scope === "salary" && !salary)
+    return amount > 0 && rt.rest ? [{ to: rt.rest, amount, why: "Not a salary: nothing is split", rest: true }] : [];
   for (const rule of rt.rules) {
     if (!rule.to || !ruleActive(s, rt, rule)) continue;
     const a = Math.min(rule.mode === "pct" ? Math.floor((amount * rule.value) / 100) : rule.value, left);
@@ -292,17 +318,37 @@ export function splitPlan(s: Bank, rt: Pick<Router, "owner" | "rules" | "rest">,
 // Records the transfers caused by an incoming amount. They carry the actor of
 // the incoming amount, so a split through a group router is credited to the
 // member who paid.
-function routeIn(s: Bank, rt: Router, incoming: Tx) {
-  splitPlan(s, rt, incoming.amount).forEach((p, i) =>
-    addTx(s, {
+// Each transfer also records the rule version it applied. A share sent to a
+// group's router is split again by that router, with the same actor and the
+// first split as its cause; that second level is the last.
+function routeIn(s: Bank, rt: Router, incoming: Tx, level = 1) {
+  const ver = currentVersion(rt) ?? stampVersion(rt, incoming.ts);
+  const salary = incoming.type === "deposit" && !!incoming.salary;
+  splitPlan(s, rt, incoming.amount, salary).forEach((p, i) => {
+    const t = addTx(s, {
       type: "transfer", from: rt.id, to: p.to, amount: p.amount,
-      actor: incoming.actor, via: incoming.id, memo: p.why, ts: incoming.ts + i + 1,
-    }),
-  );
+      actor: incoming.actor, via: incoming.id, memo: p.why, ts: incoming.ts + i + 1, rv: ver.n,
+    });
+    const next = level === 1 ? s.routers.find((r) => r.id === p.to && !!r.group) : undefined;
+    if (next) routeIn(s, next, t, 2);
+  });
 }
 
-export function deposit(s: Bank, to: string, amount: number, payer: string, memo: string, actor: string, ts = Date.now()) {
-  const t = addTx(s, { type: "deposit", to, amount, payer, memo, actor, ts });
+export const currentVersion = (rt: Pick<Router, "versions">) => rt.versions?.[rt.versions.length - 1];
+
+/** Records the router's rules as a new version. Called whenever they are saved. */
+export function stampVersion(rt: Router, ts = Date.now()): RouterVersion {
+  const list = (rt.versions ??= []);
+  const ver: RouterVersion = {
+    n: (list[list.length - 1]?.n ?? 0) + 1, ts, rest: rt.rest, scope: rt.scope ?? "all",
+    rules: rt.rules.map((r) => ({ to: r.to, mode: r.mode, value: r.value })),
+  };
+  list.push(ver);
+  return ver;
+}
+
+export function deposit(s: Bank, to: string, amount: number, payer: string, memo: string, actor: string, ts = Date.now(), salary = false) {
+  const t = addTx(s, { type: "deposit", to, amount, payer, memo, actor, ts, ...(salary ? { salary: true } : {}) });
   const rt = s.routers.find((r) => r.id === to);
   if (rt) routeIn(s, rt, t);
   return t;
@@ -397,6 +443,7 @@ export function seed(): Bank {
       rules: [{ to: "club-mkt", mode: "pct", value: 20 }, { to: "club-mat", mode: "pct", value: 30 }],
     },
   );
+  for (const rt of s.routers) stampVersion(rt, ago(120));
 
   const opening: Record<string, number> = {
     minji: 1800000, joon: 2400000, hana: 900000, jiho: 600000, seoyeon: 750000,
@@ -406,8 +453,8 @@ export function seed(): Bank {
 
   for (let k = 2; k >= 0; k--) {
     const m = k * 30;
-    deposit(s, "rt-minji", 3400000, "Hanbit Design", "Salary", "minji", ago(m + 12, 9));
-    deposit(s, "rt-joon", 3900000, "Seoul Metro", "Salary", "joon", ago(m + 12, 9));
+    deposit(s, "rt-minji", 3400000, "Hanbit Design", "Salary", "minji", ago(m + 12, 9), true);
+    deposit(s, "rt-joon", 3900000, "Seoul Metro", "Salary", "joon", ago(m + 12, 9), true);
     pay(s, "home", "Mapo Realty", 1150000, k % 2 ? "joon" : "minji", "Rent", ago(m + 6), "rent_and_utilities");
     pay(s, "home", "KEPCO", rand(60000, 95000), "joon", "Electricity", ago(m + 9, 20), "rent_and_utilities");
     pay(s, sp("minji"), "SK Telecom", 65000, "minji", "Phone bill", ago(m + 10, 7));
@@ -605,8 +652,10 @@ export class View {
       return !!t && (t.from === accountId || t.to === accountId);
     });
   // The owner of a personal account, or any active member of the group, may flag.
+  // An administrator may open a flag on any transaction (FR-12).
   canFlag = (uid: string, t: Tx | undefined) => {
     if (!t || !uid) return false;
+    if (this.isAdmin(uid)) return true;
     return [t.from, t.to].some((id) => {
       const x = this.target(id);
       if (!x) return false;
@@ -618,7 +667,8 @@ export class View {
       (c) => c.admin === adminId && c.flag === flagId && c.subject === subject && c.state === "granted" && !!c.expiresAt && now < c.expiresAt,
     );
   // The clients involved in a flag: its reporter and the acting user of the flagged transaction.
-  flagSubjects = (f: Flag) => [...new Set([f.reporter, this.txById(f.tx)?.actor].filter((x): x is string => !!x))];
+  flagSubjects = (f: Flag) =>
+    [...new Set([f.reporter, this.txById(f.tx)?.actor].filter((x): x is string => !!x && !this.isAdmin(x)))];
   ownerOf = (id: string | undefined) => {
     const x = this.target(id);
     return x ? (x.group ? this.group(x.group)?.owner : x.owner) : undefined;
@@ -664,7 +714,7 @@ export class View {
   kindOf = (x: Target) =>
     isRouter(x) ? (x.group ? "split between its accounts" : "Router") : TYPES[x.type].short || TYPES[x.type].label;
 
-  split = (rt: Pick<Router, "owner" | "rules" | "rest">, amount: number) => splitPlan(this.s, rt, amount);
+  split = (rt: Splittable, amount: number, salary = true) => splitPlan(this.s, rt, amount, salary);
 
   transferTargets = (): Target[] => {
     const list: (Target | undefined)[] = [
@@ -701,14 +751,16 @@ export class View {
   };
 
   // History of a set of accounts. Transfers between two accounts in the set
-  // (a group router filling its own subaccounts) are left out.
+  // (a group router filling its own subaccounts) are left out, so every entry
+  // is either money in (it arrives in the set) or money out (it leaves it).
+  // A router split is money in for the account it reaches and money out for the router.
   activity = (ids: Set<string>, filter: "all" | "in" | "out", period: Period = "all") => {
     const has = (id: string | undefined) => !!id && ids.has(id);
     const since = period === "all" ? 0 : Date.now() - Number(period) * DAY;
     return this.s.tx
       .filter((t) => t.ts >= since)
       .filter((t) => (has(t.to) || has(t.from)) && !(has(t.to) && has(t.from)))
-      .filter((t) => filter === "all" || (filter === "in" ? has(t.to) : t.type === "payment"))
+      .filter((t) => filter === "all" || (filter === "in" ? has(t.to) : has(t.from)))
       .sort((a, b) => b.ts - a.ts);
   };
 

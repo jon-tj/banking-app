@@ -444,10 +444,11 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
     const { s, tx } = setup();
     const t0 = 1_800_000_000_000;
     ops.flagTx(s, "hana", "f1", tx, "Unknown shop");
-    expect(ops.requestConsent(s, "admin", "c0", "nope", "jiho")).not.toBe("");
-    expect(ops.requestConsent(s, "admin", "c0", "f1", "minji")).not.toBe(""); // not involved
-    expect(ops.requestConsent(s, "hana", "c0", "f1", "jiho")).not.toBe("");
-    expect(ops.requestConsent(s, "admin", "c1", "f1", "jiho")).toBe("");
+    ops.moveFlag(s, "admin", "f1", "review", "Looking into it");
+    expect(ops.requestConsent(s, "admin", "c0", "nope", "jiho", "To verify the payer")).not.toBe("");
+    expect(ops.requestConsent(s, "admin", "c0", "f1", "minji", "To verify the payer")).not.toBe(""); // not involved
+    expect(ops.requestConsent(s, "hana", "c0", "f1", "jiho", "To verify the payer")).not.toBe("");
+    expect(ops.requestConsent(s, "admin", "c1", "f1", "jiho", "To verify the payer")).toBe("");
     s.consents[0]!.ts = t0; // asked at t0, answered the same moment
     expect(project(s, "jiho")!.consents).toHaveLength(1);
     expect(project(s, "hana")!.consents).toHaveLength(0);
@@ -461,7 +462,7 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
     expect(ops.viewDetails(s, "admin", "f1", "jiho", t0 + CONSENT_MS)).not.toBe("");
     expect(ops.viewDetails(s, "hana", "f1", "jiho", t0)).not.toBe("");
     // revoke
-    ops.requestConsent(s, "admin", "c2", "f1", "hana");
+    ops.requestConsent(s, "admin", "c2", "f1", "hana", "To verify the reporter");
     s.consents[1]!.ts = t0;
     ops.decideConsent(s, "hana", "c2", true, t0);
     expect(ops.viewDetails(s, "admin", "f1", "hana", t0 + 1)).toBe("");

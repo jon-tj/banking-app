@@ -15,6 +15,13 @@
       "when": 1796147694114,
       "tag": "0001_bank_tables_per_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796151063676,
+      "tag": "0002_router_versions_scope_offers_consent_reason",
+      "breakpoints": true
     }
   ]
 }

@@ -63,6 +63,7 @@ function ReportsPage() {
                 </span>
               </div>
               <p className="muted small">Requested {fmtTime(c.ts)}</p>
+              {c.reason && <p className="small"><strong>Reason given by the administrator:</strong> {c.reason}</p>}
               {c.state === "pending" && (
                 <div className="row">
                   <button type="button" className="btn" onClick={() => void act("decideConsent", [c.id, false], "Consent denied")}>Deny</button>

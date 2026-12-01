@@ -6,9 +6,10 @@
    operation changes nothing (CR-04). */
 
 import {
-  BLOCK_MS, CONSENT_MS, SESSION_MS, TEMPLATES, VIS, View, consentState, deposit, fmtTime, isActive, isCategory, isRouter, makeNo,
-  pay, transfer,
-  type Account, type AccountType, type Bank, type FlagOutcome, type Group, type MemberRole, type Rule, type TemplateKey, type Visibility,
+  BLOCK_MS, CONSENT_MS, RULE_MAX, SESSION_MS, TEMPLATES, VIS, View, consentState, deposit, fmtTime, isActive, isCategory, isRouter, makeNo,
+  pay, stampVersion, transfer,
+  type Account, type AccountType, type Bank, type FlagOutcome, type Group, type MemberRole, type Router, type RouterScope, type Rule,
+  type TemplateKey, type Visibility,
 } from "./core";
 import { hashPassword, newSalt } from "./hash";
 
@@ -170,7 +171,8 @@ export function createGroup(s: Bank, uid: string, id: string, cfg: GroupSetup): 
   }
 
   const g: Group = { id, name: gname, template: cfg.template, visibility: cfg.visibility, owner: uid, members: [], created: Date.now() };
-  if (partner) g.members.push({ user: partner.id, role: "payer", state: "invited", invited: Date.now() });
+  // The partner is offered the same rule the owner gets: this share of every income (AC-04.10).
+  if (partner) g.members.push({ user: partner.id, role: "payer", state: "invited", invited: Date.now(), offerMode: "pct", offerValue: share });
   s.groups.push(g);
   const mk = (n: string, i = 0): Account => {
     const a: Account = { id: `${id}-${i}`, type: "owt", group: id, name: n, no: uniqueNo(s, "owt"), created: Date.now() };
@@ -179,10 +181,12 @@ export function createGroup(s: Bank, uid: string, id: string, cfg: GroupSetup): 
   };
   if (cfg.template === "club") {
     const accts = budgets.map((b, i) => mk(b.name.trim(), i));
-    s.routers.push({
+    const club: Router = {
       id: "rt-" + id, group: id, no: uniqueNo(s, "router"), rest: accts[accts.length - 1]?.id ?? "",
       rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0 })).filter((r) => r.value > 0),
-    });
+    };
+    stampVersion(club);
+    s.routers.push(club);
   } else {
     const a = mk(gname);
     if (cfg.template === "couple") {
@@ -192,7 +196,9 @@ export function createGroup(s: Bank, uid: string, id: string, cfg: GroupSetup): 
         rt = { id: "rt-" + uid, owner: uid, no: uniqueNo(s, "router"), rest: sp.id, rules: [] };
         s.routers.push(rt);
       }
-      if (rt) rt.rules.unshift({ to: a.id, mode: "pct", value: share });
+      // A router that is already full keeps its rules; the group is created without one.
+      if (rt && rt.rules.length < RULE_MAX) rt.rules.unshift({ to: a.id, mode: "pct", value: share });
+      if (rt) stampVersion(rt);
     }
   }
   log(s, uid, `Created the group from the ${t.label} template`, id);
@@ -205,7 +211,9 @@ export function createRouter(s: Bank, uid: string): string {
   if (s.routers.some((r) => r.owner === uid)) return "You already have a router.";
   const sp = s.accounts.find((a) => a.owner === uid && !a.closed && a.type === "spending");
   if (!sp) return "You need a spending account first, to receive what’s left over.";
-  s.routers.push({ id: "rt-" + uid, owner: uid, no: uniqueNo(s, "router"), rest: sp.id, rules: [] });
+  const rt: Router = { id: "rt-" + uid, owner: uid, no: uniqueNo(s, "router"), rest: sp.id, rules: [] };
+  stampVersion(rt);
+  s.routers.push(rt);
   log(s, uid, "Created a router");
   return "";
 }
@@ -217,12 +225,17 @@ export function createGroupRouter(s: Bank, uid: string, gid: string): string {
   if (s.routers.some((r) => r.group === gid)) return "This group already has a group number.";
   const first = s.accounts.find((a) => a.group === gid && !a.closed);
   if (!first) return NOT_FOUND;
-  s.routers.push({ id: "rt-" + gid, group: gid, no: uniqueNo(s, "router"), rest: first.id, rules: [] });
+  const rt: Router = { id: "rt-" + gid, group: gid, no: uniqueNo(s, "router"), rest: first.id, rules: [] };
+  stampVersion(rt);
+  s.routers.push(rt);
   log(s, uid, "Created a group number", gid);
   return "";
 }
 
-export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], rest: string): string {
+export const TOO_MANY_RULES = `A router can have at most ${RULE_MAX} rules.`;
+
+/** Every save is kept as a new, timestamped version of the rules (AC-05.10). */
+export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], rest: string, scopeIn?: RouterScope): string {
   const rt = s.routers.find((r) => r.id === rid);
   const v = as(s, uid);
   if (!rt) return NOT_FOUND;
@@ -236,8 +249,13 @@ export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], r
   } else {
     if (rt.owner !== uid) return NOT_FOUND;
     rests = v.myPersonal().map((a) => a.id);
-    targets = [...rests, ...v.myGroups().flatMap((g) => v.groupAccounts(g.id).map((a) => a.id))];
+    // Accounts of the client's groups, and those groups' own routers (AC-05.12).
+    targets = [...rests, ...v.myGroups().flatMap((g) => [...v.groupAccounts(g.id).map((a) => a.id), ...[v.groupRouter(g.id)?.id ?? ""].filter(Boolean)])];
   }
+  if (rulesIn.length > RULE_MAX) return TOO_MANY_RULES;
+  const scope = scopeIn ?? rt.scope ?? "all";
+  if (scope !== "all" && scope !== "salary") return "Choose what the router applies to.";
+  if (rt.group && scope === "salary") return "Only a personal router can be limited to salary.";
   if (rulesIn.some((r) => !r.to)) return "Choose an account for every rule.";
   if (rulesIn.some((r) => (r.mode !== "pct" && r.mode !== "fixed") || !whole(r.value) || (r.mode === "pct" && r.value > 100)))
     return "Every rule needs a value above zero.";
@@ -247,6 +265,9 @@ export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], r
   if (!rests.includes(rest)) return rt.group ? "The remainder must go to one of the group’s accounts." : "The remainder must go to one of your personal accounts.";
   rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value }));
   rt.rest = rest;
+  if (scope === "salary") rt.scope = "salary";
+  else delete rt.scope;
+  stampVersion(rt);
   log(s, uid, rt.group ? "Changed the group number’s split rules" : "Changed router rules", rt.group);
   return "";
 }
@@ -265,7 +286,9 @@ export function addRule(s: Bank, uid: string, to: string, mode: Rule["mode"], va
   }
   if (!rt) return NOT_FOUND;
   if (rt.rules.some((r) => r.to === to)) return "Your router already sends money to this account.";
+  if (rt.rules.length >= RULE_MAX) return `Your router already has ${RULE_MAX} rules, the most a router can have.`;
   rt.rules.unshift({ to, mode, value });
+  stampVersion(rt);
   log(s, uid, "Changed router rules");
   return "";
 }
@@ -288,8 +311,12 @@ export function invite(s: Bank, uid: string, gid: string, email: string, roleIn:
   if (!user) return NO_SUCH_USER;
   if (user === g.owner || g.members.some((m) => m.user === user && (isActive(m) || m.state === "invited")))
     return "This user is already a member or invited.";
+  const old = g.members.find((m) => m.user === user);
   g.members = g.members.filter((m) => m.user !== user); // a declined, left or removed user is invited again
-  g.members.push({ user, role, state: "invited", invited: Date.now() });
+  g.members.push({
+    user, role, state: "invited", invited: Date.now(),
+    ...(old?.offerMode && old.offerValue ? { offerMode: old.offerMode, offerValue: old.offerValue } : {}),
+  });
   log(s, uid, `Invited ${name(s, user)} as ${role}`, gid);
   return "";
 }
@@ -335,9 +362,21 @@ export function addGroupAccount(s: Bank, uid: string, gid: string, id: string, n
   return "";
 }
 
-export function answerInvite(s: Bank, uid: string, gid: string, accept: boolean): string {
-  const m = s.groups.find((x) => x.id === gid)?.members.find((x) => x.user === uid && x.state === "invited");
-  if (!m) return NOT_FOUND;
+/** `withRule`: on accepting, also add the rule the invitation offers to the user's own router, in the same operation. */
+export function answerInvite(s: Bank, uid: string, gid: string, accept: boolean, withRule = false): string {
+  const g = s.groups.find((x) => x.id === gid);
+  const m = g?.members.find((x) => x.user === uid && x.state === "invited");
+  if (!g || !m || g.dissolved) return NOT_FOUND;
+  if (accept && withRule) {
+    const to = s.accounts.find((a) => a.group === gid && !a.closed);
+    if (!to || !m.offerMode || !m.offerValue) return "This invitation does not offer a rule.";
+    m.state = "active"; // the rule may only point to a group the user belongs to
+    const why = addRule(s, uid, to.id, m.offerMode, m.offerValue);
+    if (why) {
+      m.state = "invited";
+      return why;
+    }
+  }
   m.state = accept ? "active" : "declined";
   if (accept) m.joined = Date.now();
   log(s, uid, accept ? `${name(s, uid)} accepted the invitation` : `${name(s, uid)} declined the invitation`, gid);
@@ -384,13 +423,13 @@ export function doTransfer(s: Bank, uid: string, fromId: string, to: string, amo
   return "";
 }
 
-export function doDeposit(s: Bank, uid: string, toId: string, amount: number, payer: string, memo: string): string {
+export function doDeposit(s: Bank, uid: string, toId: string, amount: number, payer: string, memo: string, salary = false): string {
   if (!whole(amount)) return AMOUNT;
   const v = as(s, uid);
   const t = v.target(toId);
   const why = v.depositBlock(uid, t && !isRouter(t) && t.closed ? undefined : t);
   if (why || !t) return why || NOT_FOUND;
-  deposit(s, t.id, amount, payer.trim() || "Cash deposit", memo.trim().slice(0, 60), uid);
+  deposit(s, t.id, amount, payer.trim() || "Cash deposit", memo.trim().slice(0, 60), uid, Date.now(), salary);
   return "";
 }
 
@@ -462,16 +501,20 @@ export function moveFlag(s: Bank, uid: string, flagId: string, to: "review" | Fl
 
 /* ---------- FR-13: consent ---------- */
 
-export function requestConsent(s: Bank, uid: string, id: string, flagId: string, subject: string): string {
+/** Only while the flag is under review, only from its reporter or the user who made the transaction, and with a reason the client reads (AC-13.8). */
+export function requestConsent(s: Bank, uid: string, id: string, flagId: string, subject: string, reasonIn = ""): string {
   if (!isAdmin(s, uid)) return ADMIN_ONLY;
   const f = s.flags.find((x) => x.id === flagId);
   if (!f) return NOT_FOUND;
   const v = as(s, uid);
   if (!v.flagSubjects(f).includes(subject)) return "Consent can only be asked from a client involved in the flag.";
+  if (f.state !== "review") return "Consent can only be requested while the flag is under review.";
+  const reason = reasonIn.trim();
+  if (!reason) return "Say why you need to see this client’s details.";
   const now = Date.now();
   if (s.consents.some((c) => c.admin === uid && c.flag === flagId && c.subject === subject && (consentState(c, now) === "pending" || v.consentValid(uid, flagId, subject, now))))
     return "A request for this client is already pending or granted.";
-  s.consents.push({ id, flag: flagId, subject, admin: uid, state: "pending", ts: now });
+  s.consents.push({ id, flag: flagId, subject, admin: uid, state: "pending", ts: now, reason });
   log(s, uid, "Requested consent to see a client’s details");
   return "";
 }

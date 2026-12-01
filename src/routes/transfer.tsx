@@ -102,7 +102,7 @@ function TransferForm({ v, preFrom, preTo }: { v: V; preFrom: string | undefined
             <input name="memo" maxLength={60} autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} />
           </label>
           <Verdict why={why} ok={to ? (isRouter(to) ? `The amount will be split by the rules of ${v.label(to.id)}.` : `You can send to ${v.label(to.id)}.`) : byNo && no.trim() ? "The account number is checked when you send." : null} />
-          {!why && to && isRouter(to) && amt > 0 && <SplitPreview v={v} rt={to} amount={amt} />}
+          {!why && to && isRouter(to) && amt > 0 && <SplitPreview v={v} rt={to} amount={amt} salary={false} />}
           <button className="btn primary block" disabled={!!why}><Icon name="arrows" /> Transfer</button>
         </form>
         <RulesCard />

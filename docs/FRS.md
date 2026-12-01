@@ -133,6 +133,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
   - visibility *members*;
   - a rule "30 % → the new account" at the top of the client's router.
 - **AC-04.8** Each partner of a Couple group who has no router rule to the shared account is offered one on the group’s page: a percentage or a fixed amount of every income. Accepting adds it at the top of their own router, creating the router if they have none.
+- **AC-04.10** The Couple partner's invitation shows the offered rule (the share chosen when the group was created). Accepting the invitation has an option "also add this rule to my router", applied in the same operation: if the rule cannot be added, the invitation stays unanswered.
 - **AC-04.2** Couple for a client without a router also creates a router whose remainder is the client's spending account. If the client has no spending account, the group is still created, without a rule, and the client is told so.
 - **AC-04.3** **Club** with budgets Marketing 20 %, Materials 30 % and Joint exercises 50 % creates:
   - three OWT accounts;
@@ -155,7 +156,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 | **Business rules** | DR-05, Table II |
 
 **Acceptance criteria**
-- **AC-05.9** The order of the rules can be changed by dragging a rule or with its up and down controls. For ₩300,000, a fixed rule of ₩50,000 followed by a 10 % rule sends ₩50,000 and ₩30,000; ₩220,000 remains.
+- **AC-05.9** The order of the rules can be changed by dragging a rule or with its up and down controls. For ₩300,000, a fixed rule of ₩50,000 followed by a 10 % rule sends ₩50,000 and ₩30,000; ₩220,000 remains. A router holds at most 10 rules: saving a router with more than 10 rules is rejected.
 - **AC-05.1** With the rules 30 % → Our home and ₩200,000 → Rainy day, and remainder Everyday, the preview for ₩3,400,000 shows:
   - Our home ₩1,020,000;
   - Rainy day ₩200,000;
@@ -167,6 +168,9 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-05.6** A member who is not the owner can view the group router but not change it.
 - **AC-05.7** Amounts received before a change keep their original split. The next amount uses the new rules.
 - **AC-05.8** A rule whose target account is closed, or belongs to a group the client is no longer an active member of, is shown as inactive. When an amount arrives, the rule takes nothing and its share goes to the following rules and the remainder account; nothing is sent to the group (DR-05).
+- **AC-05.10** Saving a router creates a new rule version with a timestamp. Every split transaction records the version it applied. Past versions are shown read-only on the router page.
+- **AC-05.11** A personal router has a scope: *every incoming amount* (the default) or *salary only*. A deposit has a "This is my salary" checkbox. With *salary only*, any amount that is not a salary deposit goes entirely to the remainder account.
+- **AC-05.12** A rule in a personal router may target the group router of a group the owner actively belongs to. The share is split again by that group router in the same operation. The second-level splits keep the original sender as actor and the first split as their cause. Splitting never goes deeper than two levels. The rule is inactive while the owner is not an active member.
 
 ### FR-06 Manage Group
 
@@ -274,7 +278,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 **Acceptance criteria**
 - **AC-10.1** The list contains every transaction of the account, newest first, each with date, amount, counterparty and acting user.
 - **AC-10.2** A transfer caused by a router shows the incoming amount that caused it. Dues paid to a club number appear under the member who paid them, not the router owner.
-- **AC-10.3** Filtering by a period, by type (all, money in, payments) or by counterparty returns exactly the matching entries.
+- **AC-10.3** Filtering by a period, by type (all, money in, money out) or by counterparty returns exactly the matching entries. Every entry falls into exactly one of *money in* or *money out*, so that in + out = all. A router split counts as money in for the receiving account and money out for the router.
 - **AC-10.4** Visibility *members*: every member sees every member's contributions with names.
 - **AC-10.5** Visibility *private*:
   - a contributor sees their own contributions with their name, and other members' contributions as "a member" with amount and date;
@@ -322,6 +326,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-12.3** Names and e-mail addresses in the results are masked, for example "M\*\*\*\* P\*\*\*" and "m\*\*\*\*@example.com".
 - **AC-12.4** Only the transitions Open → Under Review → Resolved (confirmed or rejected) are possible. Each requires a note. Any other transition is rejected.
 - **AC-12.5** Each change is recorded with the administrator and time, and is visible to the reporter (AC-11.4).
+- **AC-12.6** An administrator can open a flag on any transaction from the search, with a non-empty reason, and is then recorded as its reporter.
 
 ### FR-13 Manage Data-Access Consent
 
@@ -342,6 +347,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-13.5** Every display of unmasked details is logged with the administrator, the client, the flag and the time.
 - **AC-13.6** Without a valid consent, no server endpoint returns unmasked personal details, including endpoints the user interface does not use.
 - **AC-13.7** When Hana flags a payment that a payer made from the club's account, consent to see the payer's details is requested from the payer, not from Hana. A consent given by Hana never unmasks another member's details.
+- **AC-13.8** A consent request requires a non-empty reason, which the client sees. It is allowed only while the flag is under review, and only from the flag's reporter or the user who made the flagged transaction.
 
 ---
 

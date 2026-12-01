@@ -210,7 +210,8 @@ describe("8. a consent request unanswered for 7 days counts as denied", () => {
     const s = seed();
     ops.doPay(s, "hana", "club-mat", "Gear Co", "", 5000, "equipment");
     ops.flagTx(s, "jiho", "f1", s.tx.at(-1)!.id, "Unknown shop");
-    ops.requestConsent(s, "admin", "c1", "f1", "jiho");
+    ops.moveFlag(s, "admin", "f1", "review", "Looking");
+    ops.requestConsent(s, "admin", "c1", "f1", "jiho", "To verify the report");
     s.consents[0]!.ts = t0;
     return s;
   };
@@ -228,11 +229,11 @@ describe("8. a consent request unanswered for 7 days counts as denied", () => {
     expect(project(s, "admin")!.consents[0]!.state).toBe("denied");
     expect(ops.decideConsent(s, "jiho", "c1", true)).not.toBe("");
     expect(ops.viewDetails(s, "admin", "f1", "jiho")).not.toBe("");
-    expect(ops.requestConsent(s, "admin", "c2", "f1", "jiho")).toBe("");
+    expect(ops.requestConsent(s, "admin", "c2", "f1", "jiho", "To verify the report")).toBe("");
   });
   it("can be granted on the last day", () => {
     const s = setup();
-    expect(ops.requestConsent(s, "admin", "c2", "f1", "jiho")).not.toBe(""); // still pending
+    expect(ops.requestConsent(s, "admin", "c2", "f1", "jiho", "To verify the report")).not.toBe(""); // still pending
     expect(ops.decideConsent(s, "jiho", "c1", true, t0 + 7 * DAY)).toBe("");
   });
 });
@@ -243,7 +244,7 @@ describe("9. storage: one table per collection", () => {
     ops.doPay(s, "hana", "club-mat", "Gear Co", "", 5000, "equipment");
     ops.flagTx(s, "jiho", "f1", s.tx.at(-1)!.id, "Unknown shop");
     ops.moveFlag(s, "admin", "f1", "review", "Looking");
-    ops.requestConsent(s, "admin", "c1", "f1", "jiho");
+    ops.requestConsent(s, "admin", "c1", "f1", "jiho", "To verify the report");
     ops.decideConsent(s, "jiho", "c1", true);
     ops.viewDetails(s, "admin", "f1", "jiho");
     ops.login(s, "minji@example.com", "wrong");
@@ -253,8 +254,8 @@ describe("9. storage: one table per collection", () => {
     s.lastSeen = 0;
     return s;
   };
-  it("has the twelve collections", () => {
-    expect([...TABLES]).toEqual(["users", "accounts", "groups", "memberships", "routers", "router_rules", "transactions", "flags", "flag_notes", "consents", "audit_log", "login_attempts"]);
+  it("has the twelve collections, and the rule versions of the routers", () => {
+    expect([...TABLES]).toEqual(["users", "accounts", "groups", "memberships", "routers", "router_rules", "router_versions", "transactions", "flags", "flag_notes", "consents", "audit_log", "login_attempts"]);
   });
   it("loads the rows back into the same Bank object", () => {
     const s = busy();
@@ -278,7 +279,7 @@ describe("9. storage: one table per collection", () => {
     st.writes.length = 0;
     await st.mutateBank((b) => ({ save: true, result: ops.saveRouter(b, "minji", "rt-minji", [{ to: "home", mode: "pct", value: 10 }], "sp-minji") }));
     const w = st.writes[0]!;
-    expect(Object.keys(w).sort()).toEqual(["audit_log", "router_rules"]);
+    expect(Object.keys(w).sort()).toEqual(["audit_log", "router_rules", "router_versions"]);
     expect(w.router_rules!.put).toHaveLength(1);
     expect(w.router_rules!.del).toHaveLength(2); // three rules became one
     expect((await st.loadBank()).bank.routers.find((r) => r.id === "rt-minji")!.rules).toEqual([{ to: "home", mode: "pct", value: 10 }]);

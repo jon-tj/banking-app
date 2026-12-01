@@ -95,6 +95,7 @@ export type Database = {
           flag_id: string | null
           id: string
           pos: number
+          reason: string | null
           state: string | null
           subject: string | null
           ts: number | null
@@ -106,6 +107,7 @@ export type Database = {
           flag_id?: string | null
           id: string
           pos: number
+          reason?: string | null
           state?: string | null
           subject?: string | null
           ts?: number | null
@@ -116,6 +118,7 @@ export type Database = {
           flag_id?: string | null
           id?: string
           pos?: number
+          reason?: string | null
           state?: string | null
           subject?: string | null
           ts?: number | null
@@ -258,6 +261,8 @@ export type Database = {
           id: string
           invited: number | null
           joined: number | null
+          offer_mode: string | null
+          offer_value: number | null
           pos: number
           role: string | null
           state: string | null
@@ -269,6 +274,8 @@ export type Database = {
           id: string
           invited?: number | null
           joined?: number | null
+          offer_mode?: string | null
+          offer_value?: number | null
           pos: number
           role?: string | null
           state?: string | null
@@ -279,6 +286,8 @@ export type Database = {
           id?: string
           invited?: number | null
           joined?: number | null
+          offer_mode?: string | null
+          offer_value?: number | null
           pos?: number
           role?: string | null
           state?: string | null
@@ -330,6 +339,40 @@ export type Database = {
         }
         Relationships: []
       }
+      bank_router_versions: {
+        Row: {
+          id: string
+          n: number | null
+          pos: number
+          rest_id: string | null
+          router_id: string | null
+          rules: string | null
+          scope: string | null
+          ts: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          n?: number | null
+          pos: number
+          rest_id?: string | null
+          router_id?: string | null
+          rules?: string | null
+          scope?: string | null
+          ts?: number | null
+        }
+        Update: {
+          id?: string
+          n?: number | null
+          pos?: number
+          rest_id?: string | null
+          router_id?: string | null
+          rules?: string | null
+          scope?: string | null
+          ts?: number | null
+        }
+        Relationships: []
+      }
       bank_routers: {
         Row: {
           group_id: string | null
@@ -338,6 +381,7 @@ export type Database = {
           owner: string | null
           pos: number
           rest_id: string | null
+          scope: string | null
         }
         ComputedFields: never
         Insert: {
@@ -347,6 +391,7 @@ export type Database = {
           owner?: string | null
           pos: number
           rest_id?: string | null
+          scope?: string | null
         }
         Update: {
           group_id?: string | null
@@ -355,6 +400,7 @@ export type Database = {
           owner?: string | null
           pos?: number
           rest_id?: string | null
+          scope?: string | null
         }
         Relationships: []
       }
@@ -414,6 +460,8 @@ export type Database = {
           payer: string | null
           pos: number
           reference: string | null
+          router_version: number | null
+          salary: boolean | null
           to_id: string | null
           ts: number | null
           type: string | null
@@ -431,6 +479,8 @@ export type Database = {
           payer?: string | null
           pos: number
           reference?: string | null
+          router_version?: number | null
+          salary?: boolean | null
           to_id?: string | null
           ts?: number | null
           type?: string | null
@@ -447,6 +497,8 @@ export type Database = {
           payer?: string | null
           pos?: number
           reference?: string | null
+          router_version?: number | null
+          salary?: boolean | null
           to_id?: string | null
           ts?: number | null
           type?: string | null

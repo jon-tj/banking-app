@@ -6,11 +6,11 @@
 import {
   VERSION,
   type AccessEntry, type Account, type Bank, type Consent, type Flag, type FlagStep, type Group, type LogEntry,
-  type LoginAttempt, type Member, type Router, type Rule, type Tx, type User,
+  type LoginAttempt, type Member, type Router, type RouterVersion, type Rule, type Tx, type User,
 } from "./core";
 
 export const TABLES = [
-  "users", "accounts", "groups", "memberships", "routers", "router_rules",
+  "users", "accounts", "groups", "memberships", "routers", "router_rules", "router_versions",
   "transactions", "flags", "flag_notes", "consents", "audit_log", "login_attempts",
 ] as const;
 export type Table = (typeof TABLES)[number];
@@ -39,13 +39,15 @@ export const COLUMNS = {
   users: ["id", "name", "email", "hue", "created", "salt", "hash", "fails", ["blockedUntil", "blocked_until"]],
   accounts: ["id", "type", ["no", "number"], "name", "created", "owner", ["group", "group_id"], "closed"],
   groups: ["id", "name", "template", "visibility", "owner", "created", "dissolved"],
-  memberships: [["user", "user_id"], "role", "state", "invited", "joined"],
-  routers: ["id", ["no", "number"], ["rest", "rest_id"], "owner", ["group", "group_id"]],
+  memberships: [["user", "user_id"], "role", "state", "invited", "joined", ["offerMode", "offer_mode"], ["offerValue", "offer_value"]],
+  routers: ["id", ["no", "number"], ["rest", "rest_id"], "owner", ["group", "group_id"], "scope"],
   router_rules: [["to", "target"], "mode", "value"],
-  transactions: ["id", "ts", "type", "amount", "actor", ["from", "from_id"], ["to", "to_id"], "payer", "payee", ["ref", "reference"], "memo", "via", "category"],
+  // The rules of a version are kept together, as JSON text in the `rules` column.
+  router_versions: ["n", "ts", ["rest", "rest_id"], "scope"],
+  transactions: ["id", "ts", "type", "amount", "actor", ["from", "from_id"], ["to", "to_id"], "payer", "payee", ["ref", "reference"], "memo", "via", "category", "salary", ["rv", "router_version"]],
   flags: ["id", ["tx", "tx_id"], "reporter", "reason", "ts", "state", "outcome"],
   flag_notes: ["ts", ["by", "by_user"], "state", "outcome", "note"],
-  consents: ["id", ["flag", "flag_id"], "subject", ["admin", "admin_id"], "state", "ts", ["expiresAt", "expires_at"]],
+  consents: ["id", ["flag", "flag_id"], "subject", ["admin", "admin_id"], "state", "ts", ["expiresAt", "expires_at"], "reason"],
   log: ["ts", "actor", "text", ["group", "group_id"]],
   access: ["ts", ["admin", "actor"], "subject", ["flag", "flag_id"]],
   login_attempts: ["ts", "email", "ok", "note"],
@@ -75,7 +77,7 @@ function dec<T>(r: Row, spec: Spec): T {
 /** The bank as rows. Administrator rights and the session are not part of it. */
 export function toRows(b: Bank): Rows {
   const t: Rows = {
-    users: [], accounts: [], groups: [], memberships: [], routers: [], router_rules: [],
+    users: [], accounts: [], groups: [], memberships: [], routers: [], router_rules: [], router_versions: [],
     transactions: [], flags: [], flag_notes: [], consents: [], audit_log: [], login_attempts: [],
   };
   b.users.forEach((u, i) => t.users.push(enc(u, COLUMNS.users, u.id, i)));
@@ -87,6 +89,8 @@ export function toRows(b: Bank): Rows {
   b.routers.forEach((r, i) => {
     t.routers.push(enc(r, COLUMNS.routers, r.id, i));
     r.rules.forEach((rule, j) => t.router_rules.push(enc(rule, COLUMNS.router_rules, `${r.id}/${j}`, j, { router_id: r.id })));
+    (r.versions ?? []).forEach((ver, j) =>
+      t.router_versions.push(enc(ver, COLUMNS.router_versions, `${r.id}/${ver.n}`, j, { router_id: r.id, rules: JSON.stringify(ver.rules) })));
   });
   b.tx.forEach((x, i) => t.transactions.push(enc(x, COLUMNS.transactions, x.id, i)));
   b.flags.forEach((f, i) => {
@@ -117,6 +121,14 @@ export function fromRows(t: Partial<Rows>, admins: readonly string[], seq: numbe
   const isAdmin = new Set(admins);
   const members = children(t.memberships, "group_id");
   const rules = children(t.router_rules, "router_id");
+  const versions = children(t.router_versions, "router_id");
+  const versionsOf = (id: string) => {
+    const list = (versions.get(id) ?? []).map((x): RouterVersion => ({
+      ...dec<Omit<RouterVersion, "rules">>(x, COLUMNS.router_versions),
+      rules: JSON.parse(String(x["rules"] ?? "[]")) as Rule[],
+    }));
+    return list.length ? { versions: list } : {};
+  };
   const notes = children(t.flag_notes, "flag_id");
   const audit = ordered(t.audit_log);
   return {
@@ -135,6 +147,7 @@ export function fromRows(t: Partial<Rows>, admins: readonly string[], seq: numbe
     routers: ordered(t.routers).map((r) => ({
       ...dec<Omit<Router, "rules">>(r, COLUMNS.routers),
       rules: (rules.get(r.id) ?? []).map((x) => dec<Rule>(x, COLUMNS.router_rules)),
+      ...versionsOf(r.id),
     })),
     tx: ordered(t.transactions).map((r) => dec<Tx>(r, COLUMNS.transactions)),
     flags: ordered(t.flags).map((r) => ({

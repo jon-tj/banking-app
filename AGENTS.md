@@ -43,5 +43,6 @@ use the editor.
 - Administrator rights are rows in `bank_roles`, attached to users when the bank is loaded and stripped before saving. Why: roles never live on the user record.
 - Money rules live only in `core.ts`/`ops.ts` and each acceptance criterion has a test in `src/test/bank-requirements.test.ts`. Why: one tested source of truth; pages never re-implement a rule.
 - A router's percentage rules take their share of the amount received, in rule order, each capped by what is left (`splitPlan`); rules carry no grouping, and a leftover `group` field on stored rules is ignored. Why: the user returned to the documented DR-05 rule after trying remainder-based and grouped splits.
+- Rule changes go through `stampVersion` (every save, offered rule and new router adds an immutable version); `routeIn` stamps each split with it (`rv`) and re-splits a share sent to a group router once, never deeper. Why: AC-05.10 and AC-05.12.
 - Pages read with `useAuthed()`/`useBank()` and change with `useAct()` from `store.ts`. Why: keeps the cached view in step with the server.
 - Screens use the class-based styles in the `@layer components` block of `src/styles.css` (tokens `--ink`, `--brand`, `--owt`, ...), not ad-hoc Tailwind colors. Why: keeps the demo's look consistent.
