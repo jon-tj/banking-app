@@ -7,4 +7,4 @@
 - [x] Screens: password login, account rename/close, withdrawal, history filters, change log, flagging, reports, administrator, consent
 - [x] Tests per acceptance criterion, browser check
 - [x] Interim report check: club budgets split as one group, rule offer for couple partners, reconciliation and 10,000-transaction tests
-- [ ] Storage as 11 separate tables (report Table V): waiting on the user’s answer
+- [x] Use case model check (UC-01..13, INC-01..03): history shows the amount behind a router transfer, couple set-up without a spending account says what to do next, money checks run in the INC-01 order

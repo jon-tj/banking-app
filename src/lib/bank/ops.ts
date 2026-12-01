@@ -371,11 +371,11 @@ export function doTransfer(s: Bank, uid: string, fromId: string, to: string, amo
 
 export function doDeposit(s: Bank, uid: string, toId: string, amount: number, payer: string, memo: string): string {
   if (!whole(amount)) return AMOUNT;
+  if (amount > DEPOSIT_LIMIT) return `Deposits are limited to ₩${DEPOSIT_LIMIT.toLocaleString("en-US")}.`;
   const v = as(s, uid);
   const t = v.target(toId);
   const why = v.depositBlock(uid, t && !isRouter(t) && t.closed ? undefined : t);
   if (why || !t) return why || NOT_FOUND;
-  if (amount > DEPOSIT_LIMIT) return `Deposits are limited to ₩${DEPOSIT_LIMIT.toLocaleString("en-US")}.`;
   deposit(s, t.id, amount, payer.trim() || "Cash deposit", memo.trim().slice(0, 60), uid);
   return "";
 }

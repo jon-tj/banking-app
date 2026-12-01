@@ -362,6 +362,26 @@ describe("FR-10 what each user is sent", () => {
     const choi = project(s, "choi")!;
     expect(choi.tx.filter((t) => t.to === "church").some((t) => t.actor === "grace")).toBe(true);
   });
+  it("shows the amount that caused a router transfer (UC-10 step 2, AC-10.2)", () => {
+    const v = view(s, "minji");
+    const salary = s.tx.find((t) => t.type === "deposit" && t.to === "rt-minji" && t.amount === 3400000)!;
+    const split = s.tx.find((t) => t.via === salary.id && t.to === "home")!;
+    expect(v.causeAmount(split)).toBe(3400000);
+    expect(v.causeAmount(salary)).toBe(0);
+  });
+
+  it("checks the deposit limit before the target (INC-01 step 1)", () => {
+    expect(ops.doDeposit(seed(), "minji", "sv-minji", 10000001, "Employer", "")).toMatch(/limited/);
+  });
+
+  it("sets up a couple without a router rule when there is no spending account (UC-04 E3)", () => {
+    const b = seed();
+    ops.register(b, "newbie", "New Bie", "newbie@example.com", "passw0rd1");
+    expect(ops.createGroup(b, "newbie", "g-new", { template: "couple", name: "Home", visibility: "members", partner: "joon@example.com", share: 30 })).toBe("");
+    expect(b.groups.some((g) => g.id === "g-new")).toBe(true);
+    expect(b.routers.some((r) => r.owner === "newbie")).toBe(false);
+  });
+
   it("credits dues to the member who paid and ranks contributions (AC-10.2, 10.6)", () => {
     const v = view(s, "hana");
     const rows = v.groupFlows(s.groups.find((g) => g.id === "g-club")!, "all").rows;

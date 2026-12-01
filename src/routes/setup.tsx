@@ -34,6 +34,7 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
   const [pct, setPct] = useState("30");
   const [budgets, setBudgets] = useState(DEFAULT_BUDGETS);
   const err = "";
+  const noSpending = !v.routerOf(me) && !v.myPersonal().some((a) => a.type === "spending");
   const t = TEMPLATES[k];
   const sum = budgets.reduce((s, b) => s + b.pct, 0);
   const pick = (key: TemplateKey) => {
@@ -53,9 +54,8 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
       ...(k === "club" ? { budgets } : {}),
     }]);
     if (!id) return;
-    const noRule = k === "couple" && !v.routerOf(me) && !v.myPersonal().some((a) => a.type === "spending");
     toast(k === "couple"
-      ? `${gname} is set up. Invitation sent to ${partner.trim()}.` + (noRule ? " You have no spending account, so no router rule was added." : "")
+      ? `${gname} is set up. Invitation sent to ${partner.trim()}.` + (noSpending ? " No router rule was added: open a spending account, then add the rule under Router." : "")
       : `${gname} is set up`);
     void navigate({ to: "/group/$id", params: { id } });
   };
@@ -95,7 +95,7 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
                   <span className="muted">%</span>
                 </div>
                 <small className="muted">
-                  {v.routerOf(me) ? "A rule is added to your router." : "A router is created for you, with the rest going to your spending account."} Your partner sets their own share.
+                  {v.routerOf(me) ? "A rule is added to your router." : noSpending ? "You have no spending account yet, so the group is created without this rule. Open a spending account, then add the rule under Router." : "A router is created for you, with the rest going to your spending account."} Your partner sets their own share.
                 </small>
               </label>
             </>

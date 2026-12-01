@@ -239,6 +239,7 @@ function describeTx(v: View, t: Tx, inside: Set<string>, hideOthers: boolean): D
     else if (inside.size > 1) sub.push(`to ${v.acct(t.to)?.name ?? ""}`);
     if (t.memo && !t.via) sub.push(t.memo);
     if (t.via && cause?.memo) sub.push(cause.memo);
+    if (v.causeAmount(t)) sub.push(`from ${won(v.causeAmount(t))} received`);
     if (hidden) by = "";
   } else {
     const other = inc ? t.from : t.to;
@@ -249,6 +250,7 @@ function describeTx(v: View, t: Tx, inside: Set<string>, hideOthers: boolean): D
       const d = v.txById(t.via);
       if (d?.payer) sub.push(`${d.payer} ${(d.memo || "").toLowerCase()}`.trim());
     }
+    if (v.causeAmount(t)) sub.push(`from ${won(v.causeAmount(t))} received`);
     if (t.memo) sub.push(t.memo);
     if (t.via) by = "auto · router";
   }

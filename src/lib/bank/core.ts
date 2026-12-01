@@ -479,6 +479,8 @@ export class View {
   groupRouter = (gid: string) => this.s.routers.find((r) => r.group === gid);
   groupAccounts = (gid: string) => this.s.accounts.filter((a) => a.group === gid && !a.closed);
   txById = (id: string | undefined) => this.s.tx.find((t) => t.id === id);
+  // The amount received by a router that caused this transfer, or 0 when there is none to show.
+  causeAmount = (t: Tx) => (t.via ? (this.txById(t.via)?.amount ?? 0) : 0);
   firstName = (id: string | undefined) => (this.user(id)?.name || "Someone").split(" ")[0] ?? "Someone";
   target = (id: string | undefined): Target | undefined => this.acct(id) || this.routerById(id);
   balance = (id: string) => this.bal.get(id) ?? 0;
@@ -525,9 +527,9 @@ export class View {
   // The flow rules alone: what may go where, whatever the amount.
   private flowBlock = (uid: string, from: Account | undefined, to: Target | null | undefined): string => {
     if (!from || !to) return "Choose both accounts.";
-    if (from.id === to.id) return "Choose two different accounts.";
     if (from.owner !== uid) return "You can only send from your own personal accounts.";
     if (from.closed || (!isRouter(to) && to.closed)) return "This account is closed.";
+    if (from.id === to.id) return "Choose two different accounts.";
     if (isRouter(to)) {
       if (to.group) {
         if (!this.groupRole(uid, this.group(to.group))) return "Only members can send to this group number.";
