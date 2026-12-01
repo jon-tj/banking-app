@@ -5,7 +5,14 @@ import { View, deposit, seed, splitPlan, type Bank } from "@/lib/bank/core";
 const as = (s: Bank, me: string) => new View({ ...s, me });
 
 describe("router split", () => {
-  it("takes percentages of the amount received, fixed amounts in order, and sends the rest on", () => {
+  it("takes a percentage of what is left after the rules above it", () => {
+    const s = seed();
+    const rt = { owner: "minji", rest: "sp-minji", rules: [{ to: "sv-minji", mode: "fixed" as const, value: 50000 }, { to: "home", mode: "pct" as const, value: 10 }] };
+    expect(splitPlan(s, rt, 300000).map((p) => p.amount)).toEqual([50000, 25000, 225000]);
+    expect(splitPlan(s, { ...rt, rules: [...rt.rules].reverse() }, 300000).map((p) => p.amount)).toEqual([30000, 50000, 220000]);
+  });
+
+  it("takes rules in order and sends the rest on", () => {
     const s = seed();
     const rt = s.routers.find((r) => r.id === "rt-minji")!;
     expect(splitPlan(s, rt, 3000000).map((p) => [p.to, p.amount])).toEqual([

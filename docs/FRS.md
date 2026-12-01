@@ -148,7 +148,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-05 · **Priority** Must |
 | **Actor** | Client (personal router); Group owner (group router) |
-| **Requirement** | The system shall let a client create and edit one personal router, and a group owner one router for the group. A router has a unique number, an ordered list of rules and a remainder account; each rule sends a percentage of the received amount, or a fixed amount, to a target account. Rules in a personal router shall target only the client's personal accounts and OWT accounts of groups the client is an active member of. Rules in a group router shall target only that group's OWT accounts. The remainder account of a personal router shall be one of the client's personal accounts, and that of a group router one of the group's OWT accounts. The system shall preview how a given amount would be split, and apply saved changes from the next amount the router receives. |
+| **Requirement** | The system shall let a client create and edit one personal router, and a group owner one router for the group. A router has a unique number, an ordered list of rules and a remainder account; each rule sends a percentage of what is left of the received amount after the rules above it, or a fixed amount, to a target account (changed by the client on 1 Dec 2026; rules can be reordered). Rules in a personal router shall target only the client's personal accounts and OWT accounts of groups the client is an active member of. Rules in a group router shall target only that group's OWT accounts. The remainder account of a personal router shall be one of the client's personal accounts, and that of a group router one of the group's OWT accounts. The system shall preview how a given amount would be split, and apply saved changes from the next amount the router receives. |
 | **Inputs** | Rules (target, mode, value), order, remainder account; preview amount |
 | **Outputs** | Saved router; split preview; list of recently received amounts with the transfers each caused |
 | **Business rules** | DR-05, Table II |
@@ -208,7 +208,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-07.3** From savings to the client's own spending is allowed. From savings to another user's spending account, and from savings to any group account or group number, are rejected.
 - **AC-07.4** To a group account or group number, only active members of that group may transfer. A transfer by a non-member, or by a user whose invitation is still pending, is rejected.
 - **AC-07.5** A transfer of ₩30,000 to a club number with the rules 20 % and 30 %, and a remainder account, results in:
-  - transfers of ₩6,000, ₩9,000 and ₩15,000 to the three accounts;
+  - transfers of ₩6,000, ₩7,200 (30 % of the ₩24,000 left) and ₩16,800 to the three accounts;
   - each with the sender as actor and the incoming transfer as cause;
   - the router's balance staying ₩0.
 - **AC-07.6** A transfer whose source is not one of the client's own personal accounts is rejected. This includes a group account as source.

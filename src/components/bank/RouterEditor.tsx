@@ -11,9 +11,19 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
   const act = useAct();
   const fresh = () => ({ rest: rt.rest, rules: rt.rules.map((r) => ({ ...r })) });
   const [draft, setDraft] = useState(fresh);
+  const [drag, setDrag] = useState<number | null>(null);
   const [sample, setSample] = useState(rt.group ? "30,000" : "3,000,000");
   const setRule = (i: number, patch: Partial<Rule>) =>
     setDraft((d) => ({ ...d, rules: d.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+
+  const move = (from: number, to: number) =>
+    setDraft((d) => {
+      const moved = d.rules[from];
+      if (!moved || to < 0 || to >= d.rules.length) return d;
+      const rules = d.rules.filter((_, j) => j !== from);
+      rules.splice(to, 0, moved);
+      return { ...d, rules };
+    });
 
   const opts = (sel: string, includeEmpty: boolean, list: Target[]) => (
     <>
@@ -28,9 +38,9 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
     ev.preventDefault();
     if (draft.rules.some((r) => !r.to)) return toast("Choose an account for every rule.", "error");
     if (draft.rules.some((r) => r.value <= 0)) return toast("Every rule needs a value above zero.", "error");
-    const pct = draft.rules.filter((r) => r.mode === "pct").reduce((s, r) => s + r.value, 0);
+    const takesAll = draft.rules.slice(0, -1).some((r) => r.mode === "pct" && r.value >= 100);
     void act("saveRouter", [rt.id, draft.rules, draft.rest],
-      pct > 100 ? "Rules saved. Percentages add up to more than 100%, so later rules may get nothing." : "Rules saved");
+      takesAll ? "Rules saved. A 100% rule takes everything that is left, so the rules below it get nothing." : "Rules saved");
   };
 
   return (
@@ -38,14 +48,28 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
       {head}
       <div className="two-col">
         <form className="card form" onSubmit={submit}>
-          <h3>Rules <span className="muted small">applied top to bottom</span></h3>
+          <h3>Rules <span className="muted small">applied top to bottom{canEdit && draft.rules.length > 1 ? " · drag or use the arrows to reorder" : ""}</span></h3>
           <div className="rule-list">
             {draft.rules.length ? draft.rules.map((r, i) => {
               const off = !!r.to && !ruleActive(v.s, rt, r);
               return (
-                <div className="rule" key={i}>
-                  <span className={`rule-n ${off ? "off" : ""}`}
-                    title={off ? "Inactive: the account is closed, or you are no longer a member of its group. It takes nothing." : undefined}>{i + 1}</span>
+                <div className={`rule ${drag === i ? "dragging" : ""}`} key={i}
+                  onDragOver={(e) => {
+                    if (drag === null) return;
+                    e.preventDefault();
+                    if (drag !== i) { move(drag, i); setDrag(i); }
+                  }}
+                  onDrop={(e) => e.preventDefault()}>
+                  <span className={`rule-n ${off ? "off" : ""} ${canEdit ? "grab" : ""}`} draggable={canEdit}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(i));
+                      const row = e.currentTarget.parentElement;
+                      if (row) e.dataTransfer.setDragImage(row, 16, 20);
+                      setDrag(i);
+                    }}
+                    onDragEnd={() => setDrag(null)}
+                    title={off ? "Inactive: the account is closed, or you are no longer a member of its group. It takes nothing." : canEdit ? "Drag to reorder" : undefined}>{i + 1}</span>
                   <select aria-label="Send to" disabled={!canEdit} value={r.to} onChange={(e) => setRule(i, { to: e.target.value })}>
                     {opts(r.to, true, targets)}
                   </select>
@@ -61,10 +85,16 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
                     value={r.mode === "pct" ? (r.value || "") : fmtMoney(r.value)}
                     onChange={(e) => setRule(i, { value: r.mode === "pct" ? Math.min(100, digits(e.target.value)) : digits(e.target.value) })} />
                   {canEdit ? (
-                    <button type="button" className="icon-btn" title="Remove rule"
-                      onClick={() => setDraft((d) => ({ ...d, rules: d.rules.filter((_, j) => j !== i) }))}>
-                      <Icon name="trash" />
-                    </button>
+                    <div className="rule-acts">
+                      <button type="button" className="icon-btn plain" title="Move up" aria-label={`Move rule ${i + 1} up`}
+                        disabled={i === 0} onClick={() => move(i, i - 1)}><Icon name="up" /></button>
+                      <button type="button" className="icon-btn plain" title="Move down" aria-label={`Move rule ${i + 1} down`}
+                        disabled={i === draft.rules.length - 1} onClick={() => move(i, i + 1)}><Icon name="down" /></button>
+                      <button type="button" className="icon-btn" title="Remove rule" aria-label={`Remove rule ${i + 1}`}
+                        onClick={() => setDraft((d) => ({ ...d, rules: d.rules.filter((_, j) => j !== i) }))}>
+                        <Icon name="trash" />
+                      </button>
+                    </div>
                   ) : <span />}
                 </div>
               );
@@ -95,7 +125,7 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
           <h3>Preview</h3>
           <label className="field"><span>If this arrives</span><MoneyInput value={sample} onChange={setSample} /></label>
           <SplitPreview v={v} rt={{ owner: rt.owner, ...draft }} amount={digits(sample)} />
-          <p className="muted small">Percentages are of the amount received. Each rule only takes what is left, so the total never exceeds the amount.</p>
+          <p className="muted small">Rules run top to bottom. A percentage is taken of what is left after the rules above it, so the order matters.</p>
         </aside>
       </div>
       <section className="card">

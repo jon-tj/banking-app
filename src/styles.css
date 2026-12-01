@@ -674,7 +674,7 @@
     .rule input { grid-column: 2; }
     .rule .seg { grid-column: 3; grid-row: 1; }
     .rule select { grid-column: 2; }
-    .rule .icon-btn { grid-column: 3; grid-row: 2; }
+    .rule .rule-acts { grid-column: 3; grid-row: 2; justify-content: flex-end; }
     .explain { flex-direction: column; align-items: flex-start; }
     .dir { flex-direction: row; }
     .flow-arrow.one { transform: none; }
@@ -695,6 +695,11 @@
   .flag-card p { margin: 0; }
   textarea { font: inherit; color: var(--ink); width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); }
   .rule-n.off { background: var(--bad-soft); color: var(--bad); }
+  .rule-n.grab { cursor: grab; user-select: none; }
+  .rule-acts { display: flex; align-items: center; }
+  .rule-acts .icon-btn { padding: 6px; }
+  .icon-btn.plain:hover:not(:disabled) { background: var(--router-soft); color: var(--router); }
+  .rule.dragging { opacity: .55; border-style: dashed; border-color: var(--router); }
   button.acard { font: inherit; text-align: left; cursor: pointer; }
 
 }

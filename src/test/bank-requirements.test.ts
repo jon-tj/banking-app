@@ -227,7 +227,7 @@ describe("FR-07 transfer", () => {
     const n = s.tx.length;
     expect(ops.doTransfer(s, "jiho", "sp-jiho", "rt-club", 30000, "dues")).toBe("");
     const [cause, ...parts] = s.tx.slice(n);
-    expect(parts.map((p) => p.amount)).toEqual([6000, 9000, 15000]);
+    expect(parts.map((p) => p.amount)).toEqual([6000, 7200, 16800]); // 30 % of the ₩24,000 left
     expect(parts.every((p) => p.actor === "jiho" && p.via === cause!.id)).toBe(true);
     expect(bal(s, "rt-club")).toBe(0);
   });

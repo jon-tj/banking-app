@@ -263,18 +263,17 @@ export function ruleActive(s: Bank, rt: Pick<Router, "owner">, rule: Rule) {
 
 export type SplitPart = { to: string; amount: number; why: string; rest?: boolean };
 
-// Splits an amount arriving at a router. Percentages are of the received
-// amount, rounded down; every rule is capped by what is left; the remainder
-// goes to `rest`.
+// Splits an amount arriving at a router, rule by rule in order. A percentage
+// is taken of what is still left after the rules above it, rounded down; a
+// fixed amount is capped by what is left; the remainder goes to `rest`.
 export function splitPlan(s: Bank, rt: Pick<Router, "owner" | "rules" | "rest">, amount: number): SplitPart[] {
   let left = amount;
   const out: SplitPart[] = [];
   for (const rule of rt.rules) {
     if (!rule.to || !ruleActive(s, rt, rule)) continue;
-    let a = rule.mode === "pct" ? Math.floor((amount * rule.value) / 100) : rule.value;
-    a = Math.min(a, left);
+    const a = Math.min(rule.mode === "pct" ? Math.floor((left * rule.value) / 100) : rule.value, left);
     if (a <= 0) continue;
-    out.push({ to: rule.to, amount: a, why: rule.mode === "pct" ? `${rule.value}% rule` : `Fixed ${won(rule.value)} rule` });
+    out.push({ to: rule.to, amount: a, why: rule.mode === "pct" ? `${rule.value}% of ${won(left)}` : `Fixed ${won(rule.value)} rule` });
     left -= a;
   }
   if (left > 0 && rt.rest) out.push({ to: rt.rest, amount: left, why: "Remainder", rest: true });
@@ -644,8 +643,9 @@ export class View {
   fedBy = (id: string) => {
     const rt = this.routerOf(this.me);
     if (!rt) return "";
-    const r = rt.rules.find((x) => x.to === id);
-    if (r) return r.mode === "pct" ? `${r.value}% of your income` : `${won(r.value)} per income`;
+    const i = rt.rules.findIndex((x) => x.to === id);
+    const r = rt.rules[i];
+    if (r) return r.mode === "pct" ? `${r.value}% of ${i ? "what’s left of " : ""}your income` : `${won(r.value)} per income`;
     return rt.rest === id ? "Router remainder" : "";
   };
 
