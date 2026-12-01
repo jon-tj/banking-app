@@ -1,17 +1,48 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { GroupHead } from "@/components/bank/GroupHead";
 import { Breakdown, GroupGraph } from "@/components/bank/graph";
 import { Actions, ActivityCard, Avatar, BackLink, Icon, Missing, TypeChip } from "@/components/bank/ui";
-import { ROLES, VIS, won, type Period } from "@/lib/bank/core";
+import { ROLES, VIS, digits, fmtMoney, won, type Account, type Period, type View } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
-import { useAuthed, usePrefs } from "@/lib/bank/store";
+import { useAct, useAuthed, usePrefs } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/group/$id/")({
   validateSearch: strSearch("acct"),
   head: () => pageHead("Group", "Who fills this group, its accounts, payments and members at FBD Bank."),
   component: GroupPage,
 });
+
+// A couple's account offers each partner a rule in their own router (UC-04).
+function OfferRule({ v, a }: { v: View; a: Account }) {
+  const act = useAct();
+  const [mode, setMode] = useState<"pct" | "fixed">("pct");
+  const [value, setValue] = useState(30);
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  return (
+    <form className="card offer" onSubmit={(e) => { e.preventDefault(); void act("addRule", [a.id, mode, value], "Rule added to your router"); }}>
+      <div>
+        <h3>Fill {a.name} automatically</h3>
+        <p className="muted small">Add a rule to your own router: this part of every income you receive goes straight to {a.name}. You can change it later under Router.</p>
+      </div>
+      <div className="offer-row">
+        <div className="seg mini" role="group" aria-label="Kind of rule">
+          {(["pct", "fixed"] as const).map((m) => (
+            <button key={m} type="button" className={mode === m ? "on" : ""}
+              onClick={() => { if (mode !== m) { setMode(m); setValue(m === "pct" ? 30 : 500000); } }}>{m === "pct" ? "%" : "₩"}</button>
+          ))}
+        </div>
+        <input inputMode="numeric" aria-label={mode === "pct" ? "Percent of every income" : "Amount from every income"}
+          value={mode === "pct" ? (value || "") : fmtMoney(value)}
+          onChange={(e) => setValue(mode === "pct" ? Math.min(100, digits(e.target.value)) : digits(e.target.value))} />
+        <button className="btn primary"><Icon name="plus" /> Add rule</button>
+        <button type="button" className="btn ghost" onClick={() => setHidden(true)}>Not now</button>
+      </div>
+    </form>
+  );
+}
 
 function GroupPage() {
   const { id } = Route.useParams();
@@ -31,6 +62,9 @@ function GroupPage() {
   const restricted = !v.seesAll(me, g);
   const payFrom = sel || first;
   const ids = new Set(sel ? [sel.id] : [...accts.map((a) => a.id), ...(rt ? [rt.id] : [])]);
+  const mine = v.routerOf(me);
+  const offer = g.template === "couple" && !(mine && (mine.rest === first.id || mine.rules.some((r) => r.to === first.id)))
+    && (!!mine || v.myPersonal().some((a) => a.type === "spending"));
   const period = (p: Period, text: string) => (
     <button type="button" className={st.period === p ? "on" : ""} onClick={() => set({ period: p })}>{text}</button>
   );
@@ -53,6 +87,7 @@ function GroupPage() {
           payments by the owner and payers. <strong>{VIS[g.visibility].label}:</strong> {VIS[g.visibility].text}
         </span>
       </p>
+      {offer && <OfferRule v={v} a={first} />}
 
       {accts.length > 1 && (
         <section className="sect first">

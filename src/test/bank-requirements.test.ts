@@ -128,6 +128,8 @@ describe("FR-04 group from a template", () => {
     expect(s.routers.find((r) => r.group === "g1")).toMatchObject({
       rest: "g1-2", rules: [{ to: "g1-0", mode: "pct", value: 20 }, { to: "g1-1", mode: "pct", value: 30 }],
     });
+    // The budgets form one rule group: each gets its share of the whole payment.
+    expect(view(s, "jiho").split(s.routers.find((r) => r.group === "g1")!, 30000).map((x) => x.amount)).toEqual([6000, 9000, 15000]);
     for (const bad of [[{ name: "A", pct: 90 }], [{ name: "A", pct: 110 }], [{ name: "", pct: 100 }]]) {
       const c = structuredClone(s);
       expect(ops.createGroup(c, "jiho", "g9", { template: "club", name: "X", visibility: "members", budgets: bad })).not.toBe("");
@@ -143,6 +145,17 @@ describe("FR-04 group from a template", () => {
 });
 
 describe("FR-05 router", () => {
+  it("adds the rule a couple's account offers to the partner who accepted, creating a router if needed (UC-04)", () => {
+    const s = seed();
+    ops.createGroup(s, "hana", "g1", { template: "couple", name: "Nest", visibility: "members", partner: "jiho@example.com", share: 10 });
+    expect(ops.addRule(s, "jiho", "g1-0", "fixed", 50000)).toBe("Not found."); // invited, not yet a member
+    ops.answerInvite(s, "jiho", "g1", true);
+    expect(ops.addRule(s, "jiho", "g1-0", "pct", 0)).not.toBe("");
+    expect(ops.addRule(s, "jiho", "g1-0", "fixed", 50000)).toBe("");
+    expect(s.routers.find((r) => r.owner === "jiho")).toMatchObject({ rest: "sp-jiho", rules: [{ to: "g1-0", mode: "fixed", value: 50000 }] });
+    expect(ops.addRule(s, "jiho", "g1-0", "pct", 10)).toContain("already");
+    expect(ops.addRule(s, "grace", "g1-0", "pct", 10)).toBe("Not found."); // not a member
+  });
   it("saves grouped rules through the operation schema and applies them to the next deposit", async () => {
     const { OPS } = await import("@/lib/bank/registry");
     const s = seed();
@@ -242,7 +255,7 @@ describe("FR-07 transfer", () => {
     const n = s.tx.length;
     expect(ops.doTransfer(s, "jiho", "sp-jiho", "rt-club", 30000, "dues")).toBe("");
     const [cause, ...parts] = s.tx.slice(n);
-    expect(parts.map((p) => p.amount)).toEqual([6000, 7200, 16800]); // 30 % of the ₩24,000 left
+    expect(parts.map((p) => p.amount)).toEqual([6000, 9000, 15000]); // the budgets share the whole payment
     expect(parts.every((p) => p.actor === "jiho" && p.via === cause!.id)).toBe(true);
     expect(bal(s, "rt-club")).toBe(0);
   });
@@ -434,6 +447,25 @@ describe("FR-11 to FR-13 flags, administrator, consent", () => {
 });
 
 describe("example data", () => {
+  it("reconciles: all balances together equal deposits minus payments, and routers hold ₩0 (DR-02, DR-05)", () => {
+    const s = seed();
+    ops.doDeposit(s, "minji", "rt-minji", 1234567, "Test", "");
+    ops.doTransfer(s, "jiho", "sp-jiho", "rt-club", 30001, "");
+    ops.doWithdraw(s, "hana", "sp-hana", 999);
+    const sum = (type: string) => s.tx.filter((t) => t.type === type).reduce((n, t) => n + t.amount, 0);
+    expect(s.accounts.reduce((n, a) => n + bal(s, a.id), 0)).toBe(sum("deposit") - sum("payment"));
+    expect(s.routers.map((r) => bal(s, r.id))).toEqual(s.routers.map(() => 0));
+  });
+  it("prepares a user's view of 10,000 transactions well within the 3-second limit (NFR-01)", () => {
+    const s = seed();
+    while (s.tx.length < 10000) {
+      ops.doDeposit(s, "minji", "rt-minji", 100000, "Test", "");
+      ops.doTransfer(s, "minji", "sp-minji", "rt-club", 30000, "");
+    }
+    const t = performance.now();
+    expect(project(s, "minji")!.tx.length).toBeGreaterThan(5000);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
   it("starts with no account below ₩0", () => {
     const s = seed();
     expect(s.accounts.filter((a) => bal(s, a.id) < 0)).toEqual([]);

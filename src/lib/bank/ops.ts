@@ -181,7 +181,8 @@ export function createGroup(s: Bank, uid: string, id: string, cfg: GroupSetup): 
     const accts = budgets.map((b, i) => mk(b.name.trim(), i));
     s.routers.push({
       id: "rt-" + id, group: id, no: uniqueNo(s, "router"), rest: accts[accts.length - 1]?.id ?? "",
-      rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0 })).filter((r) => r.value > 0),
+      // One rule group, so each budget gets its percentage of the whole payment.
+      rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0, group: id + "-budgets" })).filter((r) => r.value > 0),
     });
   } else {
     const a = mk(gname);
@@ -248,6 +249,25 @@ export function saveRouter(s: Bank, uid: string, rid: string, rulesIn: Rule[], r
   rt.rules = rulesIn.map((r) => ({ to: r.to, mode: r.mode, value: r.value, ...(r.group ? { group: r.group } : {}) }));
   rt.rest = rest;
   log(s, uid, rt.group ? "Changed the group number’s split rules" : "Changed router rules", rt.group);
+  return "";
+}
+
+/** Accepts the rule a group offers its members: part of every income goes to the group account. */
+export function addRule(s: Bank, uid: string, to: string, mode: Rule["mode"], value: number): string {
+  const v = as(s, uid);
+  const a = v.acct(to);
+  if (!a || a.closed || !a.group || !v.groupRole(uid, v.group(a.group))) return NOT_FOUND;
+  if (!whole(value) || (mode === "pct" && value > 100)) return mode === "pct" ? "Choose a share between 1 and 100%." : AMOUNT;
+  let rt = v.routerOf(uid);
+  if (!rt) {
+    const why = createRouter(s, uid);
+    if (why) return why;
+    rt = s.routers.find((r) => r.owner === uid);
+  }
+  if (!rt) return NOT_FOUND;
+  if (rt.rules.some((r) => r.to === to)) return "Your router already sends money to this account.";
+  rt.rules.unshift({ to, mode, value });
+  log(s, uid, "Changed router rules");
   return "";
 }
 

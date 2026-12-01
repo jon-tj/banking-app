@@ -37,6 +37,7 @@ export const OPS = {
   ),
   createRouter: def(z.tuple([]), (s, u) => ops.createRouter(s, u)),
   createGroupRouter: def(z.tuple([id]), (s, u, [gid]) => ops.createGroupRouter(s, u, gid)),
+  addRule: def(z.tuple([id, z.enum(["pct", "fixed"]), amount]), (s, u, [to, mode, value]) => ops.addRule(s, u, to, mode, value)),
   saveRouter: def(z.tuple([id, z.array(rule).max(50), z.string().max(80)]), (s, u, [rid, rules, rest]) => ops.saveRouter(s, u, rid, rules, rest)),
   invite: def(z.tuple([id, text, text]), (s, u, [gid, email, role]) => ops.invite(s, u, gid, email, role)),
   removeMember: def(z.tuple([id, id]), (s, u, [gid, user]) => ops.removeMember(s, u, gid, user)),

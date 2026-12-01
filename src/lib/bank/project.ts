@@ -83,11 +83,14 @@ export function project(s: Bank, uid: string): Bank | null {
 
   const tx: Tx[] = [];
   const causes = new Set<string>();
-  const groupOf = (id: string | undefined) => s.accounts.find((a) => a.id === id)?.group ?? s.routers.find((r) => r.id === id)?.group;
+  // Looked up once per transaction, so indexed: the ledger may hold many thousands of entries (NFR-01).
+  const txById = new Map(s.tx.map((t) => [t.id, t]));
+  const groupIds = new Map<string, string | undefined>([...s.accounts, ...s.routers].map((x) => [x.id, x.group]));
+  const groupOf = (id: string | undefined) => (id ? groupIds.get(id) : undefined);
   for (const t of s.tx) {
     if (!has(t.to) && !has(t.from)) continue;
     const g = t.type === "transfer" && has(t.to) ? groupOf(t.to) : undefined;
-    const cause = t.via ? s.tx.find((x) => x.id === t.via) : undefined;
+    const cause = t.via ? txById.get(t.via) : undefined;
     if (g && hiddenGroups.has(g) && t.actor !== uid && !has(t.from)) {
       // Another member's contribution to a private group: amount and date only.
       const { from: _from, via: _via, ...rest } = t;
@@ -107,7 +110,7 @@ export function project(s: Bank, uid: string): Bank | null {
   }
   // The amount that caused a router split is shown as a cause, without its details.
   for (const id of causes) {
-    const c = s.tx.find((x) => x.id === id);
+    const c = txById.get(id);
     if (!c) continue;
     tx.push({ id: c.id, ts: c.ts, type: c.type, amount: 0, actor: c.actor, to: c.to, memo: c.memo });
     stub(c.to);

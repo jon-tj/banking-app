@@ -399,7 +399,8 @@ export function seed(): Bank {
     },
     {
       id: "rt-club", group: "g-club", no: makeNo("router"), rest: "club-trips",
-      rules: [{ to: "club-mkt", mode: "pct", value: 20 }, { to: "club-mat", mode: "pct", value: 30 }],
+      // One group: every budget takes its share of the whole payment.
+      rules: [{ to: "club-mkt", mode: "pct", value: 20, group: "budgets" }, { to: "club-mat", mode: "pct", value: 30, group: "budgets" }],
     },
   );
 

@@ -132,10 +132,11 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
   - a pending invitation to Joon as payer;
   - visibility *members*;
   - a rule "30 % → the new account" at the top of the client's router.
+- **AC-04.8** Each partner of a Couple group who has no router rule to the shared account is offered one on the group’s page: a percentage or a fixed amount of every income. Accepting adds it at the top of their own router, creating the router if they have none.
 - **AC-04.2** Couple for a client without a router also creates a router whose remainder is the client's spending account. If the client has no spending account, the group is still created, without a rule, and the client is told so.
 - **AC-04.3** **Club** with budgets Marketing 20 %, Materials 30 % and Joint exercises 50 % creates:
   - three OWT accounts;
-  - a group router with the rules 20 % → Marketing and 30 % → Materials, and Joint exercises as remainder;
+  - a group router with the rules 20 % → Marketing and 30 % → Materials in one rule group (each takes its share of the whole payment, AC-05.9), and Joint exercises as remainder;
   - visibility *members*.
 - **AC-04.4** Club budgets adding up to 90 % or 110 %, or a budget without a name, are rejected and nothing is created.
 - **AC-04.5** **Church** creates one OWT account with visibility *private*. **Custom** creates one OWT account with the visibility the client chose.
@@ -209,7 +210,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-07.3** From savings to the client's own spending is allowed. From savings to another user's spending account, and from savings to any group account or group number, are rejected.
 - **AC-07.4** To a group account or group number, only active members of that group may transfer. A transfer by a non-member, or by a user whose invitation is still pending, is rejected.
 - **AC-07.5** A transfer of ₩30,000 to a club number with the rules 20 % and 30 %, and a remainder account, results in:
-  - transfers of ₩6,000, ₩7,200 (30 % of the ₩24,000 left) and ₩16,800 to the three accounts;
+  - transfers of ₩6,000, ₩9,000 and ₩15,000 to the three accounts when the two rules are in one group, as the Club template creates them (ungrouped: ₩6,000, ₩7,200 and ₩16,800);
   - each with the sender as actor and the incoming transfer as cause;
   - the router's balance staying ₩0.
 - **AC-07.6** A transfer whose source is not one of the client's own personal accounts is rejected. This includes a group account as source.

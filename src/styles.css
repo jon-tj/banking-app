@@ -565,6 +565,10 @@
   .router-intro p { max-width: 34em; }
   .acct-head.t-router + .two-col { margin-top: 16px; }
   .rule-list { display: flex; flex-direction: column; gap: 10px; }
+  .offer { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+  .offer h3, .offer p { margin: 0; }
+  .offer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .offer-row input { flex: 1 1 110px; min-width: 0; max-width: 180px; }
   .rule-entry { min-width: 0; }
   .rule-group-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; min-height: 32px; margin-bottom: 4px; }
   .rule-group-toggle { font-size: .75rem; padding: 5px 8px; }
