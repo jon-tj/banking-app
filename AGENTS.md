@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All bank data lives in the visitor's browser: `src/lib/bank/store.ts` owns it and pages read it with `useAuthed()` / `useBank()`, which return null on the server. Why: the app is a demo with example users; there is no backend.
+- Money rules (splits, who may transfer, pay or deposit) live only in `src/lib/bank/core.ts` and are covered by `src/test/bank-rules.test.ts`. Why: one tested source of truth; pages never re-implement a rule.
+- Change state only through `update(fn)` from the store, never by mutating a `View`. Why: `update` clones, saves and re-renders.
+- Screens use the ported class-based styles in the `@layer components` block of `src/styles.css` (tokens `--ink`, `--brand`, `--owt`, ...), not ad-hoc Tailwind colors. Why: keeps the demo's look consistent.

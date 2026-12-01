@@ -1,0 +1,588 @@
+/* FBD Bank domain model: personal accounts, groups that hold one-way transfer
+   (OWT) accounts, and routers. Pure logic only; no browser APIs at module scope. */
+
+export const STORE_KEY = "fbd-bank-demo";
+export const VERSION = 4;
+export const DAY = 864e5;
+export const DEPOSIT_LIMIT = 10000000; // per operation
+export const PAGE_SIZE = 30;
+
+export type AccountType = "spending" | "savings" | "owt";
+export type Account = {
+  id: string;
+  type: AccountType;
+  no: string;
+  name: string;
+  created: number;
+  owner?: string | undefined;
+  group?: string | undefined;
+  closed?: boolean | undefined;
+};
+export type MemberRole = "payer" | "contributor";
+export type Role = "owner" | MemberRole;
+export type Member = {
+  user: string;
+  role: MemberRole;
+  state?: "active" | "invited" | "declined" | undefined;
+  invited?: number | undefined;
+  joined?: number | undefined;
+};
+export type Visibility = "members" | "private";
+export type TemplateKey = "couple" | "club" | "church" | "custom";
+export type Group = {
+  id: string;
+  name: string;
+  template: TemplateKey;
+  visibility: Visibility;
+  owner: string;
+  members: Member[];
+  created: number;
+};
+export type Rule = { to: string; mode: "pct" | "fixed"; value: number };
+export type Router = {
+  id: string;
+  no: string;
+  rest: string;
+  rules: Rule[];
+  owner?: string | undefined;
+  group?: string | undefined;
+};
+export type Tx = {
+  id: string;
+  ts: number;
+  type: "deposit" | "transfer" | "payment";
+  amount: number;
+  actor: string;
+  from?: string | undefined;
+  to?: string | undefined;
+  payer?: string | undefined;
+  payee?: string | undefined;
+  ref?: string | undefined;
+  memo?: string | undefined;
+  via?: string | undefined;
+};
+export type User = { id: string; name: string; email: string; hue: number; created?: boolean | undefined };
+export type Period = "30" | "90" | "all";
+export type Settings = { collapse: boolean; period: Period; showOut: boolean };
+export type Bank = {
+  v: number;
+  seq: number;
+  me: string | null;
+  settings: Settings;
+  users: User[];
+  accounts: Account[];
+  groups: Group[];
+  routers: Router[];
+  tx: Tx[];
+};
+export type Target = Account | Router;
+export const isRouter = (x: Target | null | undefined): x is Router => !!x && "rules" in x;
+
+/* ---------- helpers ---------- */
+
+export const won = (n: number) =>
+  (n < 0 ? "−" : "") + "₩" + Math.abs(Math.round(n)).toLocaleString("en-US");
+export const digits = (v: string | number) => parseInt(String(v).replace(/[^\d]/g, ""), 10) || 0;
+export const fmtMoney = (v: string | number) => {
+  const n = digits(v);
+  return n ? n.toLocaleString("en-US") : "";
+};
+export const fmtDate = (ts: number) =>
+  new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+export const fmtTime = (ts: number) =>
+  new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+export const shortWon = (n: number) =>
+  n >= 1e6 ? `₩${+(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `₩${Math.round(n / 1e3)}k` : won(n);
+export const initials = (name: string | undefined) =>
+  (name || "?")
+    .split(/[\s-]+/)
+    .map((p) => p[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+const PREFIX = { spending: "1002", savings: "1005", owt: "3333", router: "7979" } as const;
+export function makeNo(type: keyof typeof PREFIX) {
+  const d = () => Math.floor(Math.random() * 10);
+  return `${PREFIX[type]}-${d()}${d()}-${Array.from({ length: 7 }, d).join("")}`;
+}
+export const newId = (prefix: string) => prefix + Date.now().toString(36);
+
+/* ---------- building blocks, templates, visibility ---------- */
+
+export const TYPES: Record<
+  AccountType,
+  { label: string; short?: string; icon: "card" | "vault" | "funnel"; blurb?: string; rules?: string[] }
+> = {
+  spending: {
+    label: "Spending",
+    icon: "card",
+    blurb: "Your everyday account. Receives deposits and transfers, pays bills, and sends money to your groups.",
+    rules: ["Deposits allowed", "Anyone can send to it by number", "Payments allowed", "Only you can use it"],
+  },
+  savings: {
+    label: "Savings",
+    icon: "vault",
+    blurb: "Money set aside. Filled from your own accounts or by your router, never by direct deposit.",
+    rules: ["No direct deposits", "Only moves between your own accounts", "No payments", "Only you can use it"],
+  },
+  owt: { label: "Group account", short: "Group", icon: "funnel" },
+};
+
+export const TEMPLATES: Record<
+  TemplateKey,
+  { label: string; icon: "heart" | "users" | "gift" | "funnel"; visibility: Visibility; name: string; blurb: string; bullets: string[] }
+> = {
+  couple: {
+    label: "Couple", icon: "heart", visibility: "members", name: "Our home",
+    blurb: "One household account for two. Each partner’s router sends part of every income there.",
+    bullets: ["One shared account", "Your partner can pay bills", "Both see who put in what"],
+  },
+  club: {
+    label: "Club", icon: "users", visibility: "members", name: "My club",
+    blurb: "Members pay dues to one club number, which splits them into budgets.",
+    bullets: ["Club number with split rules", "One account per budget", "Members see who contributed most"],
+  },
+  church: {
+    label: "Church", icon: "gift", visibility: "private", name: "Building fund",
+    blurb: "A fund the congregation gives to. Each member sees only their own giving.",
+    bullets: ["One fund account", "Giving stays private", "Treasurer sees every gift"],
+  },
+  custom: {
+    label: "Custom", icon: "funnel", visibility: "members", name: "Shared pot",
+    blurb: "One shared account. Choose every setting yourself.",
+    bullets: ["One shared account", "Choose who sees what", "Add budgets later"],
+  },
+};
+export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[];
+
+export const VIS: Record<Visibility, { label: string; icon: "users" | "lock"; text: string }> = {
+  members: {
+    label: "Members", icon: "users",
+    text: "Members see every member’s contributions, ranked by total. Nobody outside the group sees anything.",
+  },
+  private: {
+    label: "Private", icon: "lock",
+    text: "Members cannot see who contributed what: each sees only their own contributions and the total. The owner and payers see every contribution.",
+  },
+};
+export const VIS_KEYS = Object.keys(VIS) as Visibility[];
+
+export const ROLES: Record<Role, string> = { owner: "Owner", payer: "Payer", contributor: "Contributor" };
+
+export const PERSONAS = [
+  { id: "minji", story: "Shares “Our home” with Joon. Her salary goes through a router that feeds the home, her savings and the church fund." },
+  { id: "joon", story: "Minji’s partner and a payer on “Our home”. His router sends ₩800,000 of every paycheck there." },
+  { id: "hana", story: "Treasurer of Seoul Trail Club. Dues are split into Marketing, Materials and Joint exercises." },
+  { id: "jiho", story: "Member of Seoul Trail Club. Pays dues to the club number and sees who contributed most." },
+  { id: "choi", story: "Treasurer of Grace Church. Giving to the building fund is private; members see only their own." },
+];
+
+/* ---------- money movement ---------- */
+
+export const isActive = (m: Member) => (m.state || "active") === "active";
+
+export function addTx(s: Bank, t: Omit<Tx, "id" | "ts"> & { ts?: number | undefined }): Tx {
+  s.seq += 1;
+  const rec: Tx = { ...t, id: "t" + s.seq, ts: t.ts ?? Date.now() };
+  s.tx.push(rec);
+  return rec;
+}
+
+// A rule is inactive while its target is closed, or is an account of a group in
+// which the router's owner is not an active member. It takes nothing.
+export function ruleActive(s: Bank, rt: Pick<Router, "owner">, rule: Rule) {
+  const a = s.accounts.find((x) => x.id === rule.to);
+  if (!a || a.closed) return false;
+  if (!rt.owner || !a.group) return true;
+  const g = s.groups.find((x) => x.id === a.group);
+  return !!g && (g.owner === rt.owner || g.members.some((m) => m.user === rt.owner && isActive(m)));
+}
+
+export type SplitPart = { to: string; amount: number; why: string; rest?: boolean };
+
+// Splits an amount arriving at a router. Percentages are of the received
+// amount, rounded down; every rule is capped by what is left; the remainder
+// goes to `rest`.
+export function splitPlan(s: Bank, rt: Pick<Router, "owner" | "rules" | "rest">, amount: number): SplitPart[] {
+  let left = amount;
+  const out: SplitPart[] = [];
+  for (const rule of rt.rules) {
+    if (!rule.to || !ruleActive(s, rt, rule)) continue;
+    let a = rule.mode === "pct" ? Math.floor((amount * rule.value) / 100) : rule.value;
+    a = Math.min(a, left);
+    if (a <= 0) continue;
+    out.push({ to: rule.to, amount: a, why: rule.mode === "pct" ? `${rule.value}% rule` : `Fixed ${won(rule.value)} rule` });
+    left -= a;
+  }
+  if (left > 0 && rt.rest) out.push({ to: rt.rest, amount: left, why: "Remainder", rest: true });
+  return out;
+}
+
+// Records the transfers caused by an incoming amount. They carry the actor of
+// the incoming amount, so a split through a group router is credited to the
+// member who paid.
+function routeIn(s: Bank, rt: Router, incoming: Tx) {
+  splitPlan(s, rt, incoming.amount).forEach((p, i) =>
+    addTx(s, {
+      type: "transfer", from: rt.id, to: p.to, amount: p.amount,
+      actor: incoming.actor, via: incoming.id, memo: p.why, ts: incoming.ts + i + 1,
+    }),
+  );
+}
+
+export function deposit(s: Bank, to: string, amount: number, payer: string, memo: string, actor: string, ts = Date.now()) {
+  const t = addTx(s, { type: "deposit", to, amount, payer, memo, actor, ts });
+  const rt = s.routers.find((r) => r.id === to);
+  if (rt) routeIn(s, rt, t);
+  return t;
+}
+
+export function transfer(s: Bank, from: string, to: string, amount: number, actor: string, memo: string, ts = Date.now()) {
+  const t = addTx(s, { type: "transfer", from, to, amount, actor, memo, ts });
+  const rt = s.routers.find((r) => r.id === to);
+  if (rt) routeIn(s, rt, t);
+  return t;
+}
+
+export function pay(s: Bank, from: string, payee: string, amount: number, actor: string, ref: string, ts = Date.now()) {
+  return addTx(s, { type: "payment", from, payee, ref, amount, actor, ts });
+}
+
+/* ---------- seed data ---------- */
+
+export function seed(): Bank {
+  const now = Date.now();
+  const ago = (d: number, h = 10) => {
+    const t = new Date(now - d * DAY);
+    t.setHours(h, (d * 7) % 60, 0, 0);
+    return t.getTime();
+  };
+  let r = 11;
+  const rand = (min: number, max: number) => {
+    r = (r * 9301 + 49297) % 233280;
+    return Math.round((min + (r / 233280) * (max - min)) / 100) * 100;
+  };
+
+  const s: Bank = {
+    v: VERSION, seq: 0, me: null,
+    settings: { collapse: false, period: "90", showOut: true },
+    users: [
+      { id: "minji", name: "Minji Park", email: "minji@example.com", hue: 252 },
+      { id: "joon", name: "Joon Lee", email: "joon@example.com", hue: 198 },
+      { id: "hana", name: "Hana Jung", email: "hana@example.com", hue: 330 },
+      { id: "jiho", name: "Ji-ho Han", email: "jiho@example.com", hue: 150 },
+      { id: "seoyeon", name: "Seo-yeon Oh", email: "seoyeon@example.com", hue: 18 },
+      { id: "taemin", name: "Tae-min Yoon", email: "taemin@example.com", hue: 95 },
+      { id: "choi", name: "Choi Young-ho", email: "choi@example.com", hue: 38 },
+      { id: "grace", name: "Grace Moon", email: "grace@example.com", hue: 285 },
+      { id: "daniel", name: "Daniel Kang", email: "daniel@example.com", hue: 172 },
+    ],
+    accounts: [], groups: [], routers: [], tx: [],
+  };
+
+  const acc = (id: string, type: AccountType, extra: { owner?: string; group?: string; name: string }) =>
+    s.accounts.push({ id, type, no: makeNo(type), created: ago(120), ...extra });
+  const grp = (id: string, name: string, template: TemplateKey, owner: string, members: Member[]) =>
+    s.groups.push({ id, name, template, visibility: TEMPLATES[template].visibility, owner, members, created: ago(120) });
+  const contributors = (ids: string[]): Member[] => ids.map((user) => ({ user, role: "contributor" }));
+  const sp = (u: string) => "sp-" + u;
+
+  for (const u of s.users) acc(sp(u.id), "spending", { owner: u.id, name: "Everyday" });
+  acc("sv-minji", "savings", { owner: "minji", name: "Rainy day" });
+  acc("sv-joon", "savings", { owner: "joon", name: "Wedding fund" });
+
+  grp("g-home", "Our home", "couple", "minji", [{ user: "joon", role: "payer" }]);
+  acc("home", "owt", { group: "g-home", name: "Our home" });
+
+  grp("g-club", "Seoul Trail Club", "club", "hana", [
+    ...contributors(["minji", "jiho", "seoyeon", "taemin"]),
+    { user: "joon", role: "contributor", state: "invited", invited: ago(1) },
+  ]);
+  acc("club-mkt", "owt", { group: "g-club", name: "Marketing" });
+  acc("club-mat", "owt", { group: "g-club", name: "Materials" });
+  acc("club-trips", "owt", { group: "g-club", name: "Joint exercises" });
+
+  grp("g-church", "Grace Church", "church", "choi", contributors(["grace", "daniel", "joon", "minji"]));
+  acc("church", "owt", { group: "g-church", name: "Building fund" });
+
+  s.routers.push(
+    {
+      id: "rt-minji", owner: "minji", no: makeNo("router"), rest: sp("minji"),
+      rules: [{ to: "home", mode: "pct", value: 30 }, { to: "sv-minji", mode: "fixed", value: 200000 }, { to: "church", mode: "fixed", value: 50000 }],
+    },
+    {
+      id: "rt-joon", owner: "joon", no: makeNo("router"), rest: sp("joon"),
+      rules: [{ to: "home", mode: "fixed", value: 800000 }, { to: "sv-joon", mode: "fixed", value: 300000 }],
+    },
+    {
+      id: "rt-club", group: "g-club", no: makeNo("router"), rest: "club-trips",
+      rules: [{ to: "club-mkt", mode: "pct", value: 20 }, { to: "club-mat", mode: "pct", value: 30 }],
+    },
+  );
+
+  const opening: Record<string, number> = {
+    minji: 1800000, joon: 2400000, hana: 900000, jiho: 600000, seoyeon: 750000,
+    taemin: 500000, choi: 1500000, grace: 1100000, daniel: 950000,
+  };
+  for (const [u, amt] of Object.entries(opening)) deposit(s, sp(u), amt, "Opening balance", "", u, ago(100));
+
+  for (let k = 2; k >= 0; k--) {
+    const m = k * 30;
+    deposit(s, "rt-minji", 3400000, "Hanbit Design", "Salary", "minji", ago(m + 12, 9));
+    deposit(s, "rt-joon", 3900000, "Seoul Metro", "Salary", "joon", ago(m + 12, 9));
+    pay(s, "home", "Mapo Realty", 1150000, k % 2 ? "joon" : "minji", "Rent", ago(m + 6));
+    pay(s, "home", "KEPCO", rand(60000, 95000), "joon", "Electricity", ago(m + 9, 20));
+    pay(s, sp("minji"), "SK Telecom", 65000, "minji", "Phone bill", ago(m + 10, 7));
+    pay(s, sp("joon"), "Spoany Gym", 89000, "joon", "Membership", ago(m + 4, 7));
+    ["hana", "minji", "jiho", "seoyeon", "taemin"].forEach((u, i) =>
+      transfer(s, sp(u), "rt-club", 30000, u, "Monthly dues", ago(m + 2 + i, 19)),
+    );
+    ([["choi", 200000], ["grace", 120000], ["daniel", 80000], ["joon", 30000]] as const).forEach(([u, a], i) =>
+      transfer(s, sp(u), "church", a, u, "Offering", ago(m + 3 + i, 11)),
+    );
+  }
+  deposit(s, "rt-minji", 600000, "Studio Ono", "Freelance logo", "minji", ago(40, 15));
+  for (let d = 70; d > 0; d -= 7) pay(s, "home", "E-mart", rand(60000, 140000), d % 2 ? "minji" : "joon", "Groceries", ago(d, 18));
+  const shops = ["Blue Bottle", "T-money", "Kyobo Books", "Olive Young", "GS25"];
+  for (let d = 85, i = 0; d > 0; d -= 4, i++)
+    pay(s, sp("minji"), shops[i % shops.length] ?? "GS25", rand(4500, 38000), "minji", "", ago(d, 8));
+  transfer(s, sp("jiho"), "club-mat", 50000, "jiho", "Gear fund", ago(25, 21));
+  pay(s, "club-trips", "Jirisan cabin", 120000, "hana", "Deposit for October hike", ago(20));
+  pay(s, "club-mat", "Alpine Shop", 60000, "hana", "Ropes and first-aid kit", ago(12));
+  pay(s, "club-mkt", "Instagram ads", 40000, "hana", "Autumn recruiting", ago(9));
+  pay(s, "church", "Daesung Construction", 400000, "choi", "Roof repair", ago(33));
+  transfer(s, "sv-minji", sp("minji"), 150000, "minji", "Concert tickets", ago(15));
+
+  s.tx.sort((a, b) => a.ts - b.ts);
+  return s;
+}
+
+/* ---------- read model: everything a page asks about one state ---------- */
+
+export const NOT_FROM_SAVINGS = "Savings can’t go straight into a group. Move the money to spending first.";
+
+export type FlowRow = {
+  user: string;
+  amount: number;
+  count: number;
+  former?: boolean;
+  first?: number;
+  others?: boolean;
+  n?: number;
+};
+
+// Largest total first; ties go to the earliest first contribution.
+export const byContribution = (x: FlowRow, y: FlowRow) =>
+  y.amount - x.amount || (x.first ?? Infinity) - (y.first ?? Infinity);
+
+export class View {
+  readonly me: string;
+  private bal = new Map<string, number>();
+
+  constructor(readonly s: Bank) {
+    this.me = s.me ?? "";
+    for (const t of s.tx) {
+      if (t.to) this.bal.set(t.to, (this.bal.get(t.to) ?? 0) + t.amount);
+      if (t.from) this.bal.set(t.from, (this.bal.get(t.from) ?? 0) - t.amount);
+    }
+  }
+
+  user = (id: string | undefined) => this.s.users.find((u) => u.id === id);
+  acct = (id: string | undefined) => this.s.accounts.find((a) => a.id === id);
+  group = (id: string | undefined) => this.s.groups.find((g) => g.id === id);
+  routerById = (id: string | undefined) => this.s.routers.find((r) => r.id === id);
+  routerOf = (uid: string) => this.s.routers.find((r) => r.owner === uid);
+  groupRouter = (gid: string) => this.s.routers.find((r) => r.group === gid);
+  groupAccounts = (gid: string) => this.s.accounts.filter((a) => a.group === gid && !a.closed);
+  txById = (id: string | undefined) => this.s.tx.find((t) => t.id === id);
+  firstName = (id: string | undefined) => (this.user(id)?.name || "Someone").split(" ")[0] ?? "Someone";
+  target = (id: string | undefined): Target | undefined => this.acct(id) || this.routerById(id);
+  balance = (id: string) => this.bal.get(id) ?? 0;
+  groupBalance = (gid: string) => this.groupAccounts(gid).reduce((sum, a) => sum + this.balance(a.id), 0);
+
+  byNumber = (no: string): Target | null => {
+    const d = String(no).replace(/\D/g, "");
+    if (!d) return null;
+    const all: Target[] = [...this.s.accounts.filter((a) => !a.closed), ...this.s.routers];
+    return all.find((x) => x.no.replace(/\D/g, "") === d) || null;
+  };
+
+  /* roles and rules */
+
+  groupRole = (uid: string, g: Group | undefined): Role | null => {
+    if (!g || !uid) return null;
+    if (g.owner === uid) return "owner";
+    const m = g.members.find((x) => x.user === uid);
+    return m && isActive(m) ? m.role : null;
+  };
+  members = (g: Group): { user: string; role: Role }[] => [
+    { user: g.owner, role: "owner" },
+    ...g.members.filter(isActive).map((m) => ({ user: m.user, role: m.role as Role })),
+  ];
+  invitationsFor = (uid: string) =>
+    this.s.groups.filter((g) => g.members.some((m) => m.user === uid && m.state === "invited"));
+  isPayer = (uid: string, g: Group | undefined) => {
+    const r = this.groupRole(uid, g);
+    return r === "owner" || r === "payer";
+  };
+  seesAll = (uid: string, g: Group) => g.visibility !== "private" || this.isPayer(uid, g);
+
+  myPersonal = () => this.s.accounts.filter((a) => a.owner === this.me && !a.closed);
+  myGroups = () => this.s.groups.filter((g) => this.groupRole(this.me, g));
+
+  // Why a transfer is not allowed, or '' when it is.
+  transferBlock = (uid: string, from: Account | undefined, to: Target | null | undefined): string => {
+    if (!from || !to) return "Choose both accounts.";
+    if (from.id === to.id) return "Choose two different accounts.";
+    if (from.owner !== uid) return "You can only send from your own personal accounts.";
+    if (isRouter(to)) {
+      if (to.group) {
+        if (!this.groupRole(uid, this.group(to.group))) return "Only members can send to this group number.";
+        return from.type === "savings" ? NOT_FROM_SAVINGS : "";
+      }
+      return to.owner === uid ? "" : "A router only accepts money from its owner.";
+    }
+    if (to.type === "owt") {
+      if (!this.groupRole(uid, this.group(to.group))) return "Only members can send money to a group account.";
+      return from.type === "savings" ? NOT_FROM_SAVINGS : "";
+    }
+    if (to.type === "savings" && to.owner !== uid) return "Savings only accept money from their owner.";
+    if (from.type === "savings" && to.owner !== uid) return "Savings can only be moved to your own accounts.";
+    return "";
+  };
+
+  // Why a payment is not allowed, or '' when it is.
+  payBlock = (uid: string, a: Account | undefined, amount = 0): string => {
+    if (!a) return "Choose an account.";
+    if (a.type === "savings") return "Payments can’t be made from savings. Transfer to spending first.";
+    if (a.type === "owt") {
+      if (!this.isPayer(uid, this.group(a.group)))
+        return "Only the owner and payers can pay from this group. Ask the owner to make you a payer.";
+      if (amount && this.balance(a.id) - amount < 0)
+        return `Group accounts can’t go below zero. ${a.name} has ${won(this.balance(a.id))}.`;
+      return "";
+    }
+    return a.owner === uid ? "" : "You can only pay from your own accounts.";
+  };
+
+  // Why a deposit is not allowed, or '' when it is.
+  depositBlock = (uid: string, t: Target | undefined): string => {
+    if (!t) return "Choose where the money lands.";
+    if (isRouter(t)) return t.owner === uid ? "" : "You can only deposit to your own router.";
+    if (t.type === "savings") return "Savings can’t receive deposits directly. Deposit to spending or your router instead.";
+    if (t.type === "owt") return "Group accounts can’t receive deposits directly, so every won can be traced to a member.";
+    return t.owner === uid ? "" : "You can only deposit to your own accounts.";
+  };
+
+  // Label for an account or router, seen from the current user.
+  label = (id: string | undefined): string => {
+    const rt = this.routerById(id);
+    if (rt) {
+      if (rt.group) {
+        const g = this.group(rt.group);
+        return `${g?.name ?? "Group"} · ${g?.template === "club" ? "club" : "group"} number`;
+      }
+      return rt.owner === this.me ? "Your router" : `${this.firstName(rt.owner)}’s router`;
+    }
+    const a = this.acct(id);
+    if (!a) return "Closed account";
+    if (a.group) {
+      const g = this.group(a.group);
+      return !g || a.name === g.name ? a.name : `${g.name} · ${a.name}`;
+    }
+    return a.owner === this.me ? a.name : `${a.name} · ${this.firstName(a.owner)}`;
+  };
+
+  kindOf = (x: Target) =>
+    isRouter(x) ? (x.group ? "split between its accounts" : "Router") : TYPES[x.type].short || TYPES[x.type].label;
+
+  split = (rt: Pick<Router, "owner" | "rules" | "rest">, amount: number) => splitPlan(this.s, rt, amount);
+
+  transferTargets = (): Target[] => {
+    const list: (Target | undefined)[] = [
+      ...this.myPersonal(),
+      this.routerOf(this.me),
+      ...this.myGroups().flatMap((g) => [this.groupRouter(g.id), ...this.groupAccounts(g.id)]),
+    ];
+    return [...new Set(list.filter((x): x is Target => !!x))];
+  };
+
+  fedBy = (id: string) => {
+    const rt = this.routerOf(this.me);
+    if (!rt) return "";
+    const r = rt.rules.find((x) => x.to === id);
+    if (r) return r.mode === "pct" ? `${r.value}% of your income` : `${won(r.value)} per income`;
+    return rt.rest === id ? "Router remainder" : "";
+  };
+
+  ruleText = (rt: Router | undefined, id: string) => {
+    if (!rt) return "";
+    const r = rt.rules.find((x) => x.to === id);
+    if (r) return r.mode === "pct" ? `${r.value}% split` : `${won(r.value)} split`;
+    return rt.rest === id ? "Remainder" : "";
+  };
+
+  groupNumber = (g: Group) => this.groupRouter(g.id)?.no || this.groupAccounts(g.id)[0]?.no || "";
+
+  inflow30 = (ids: Set<string>) => {
+    const since = Date.now() - 30 * DAY;
+    return this.s.tx
+      .filter((t) => t.ts >= since && t.type === "transfer" && !!t.to && ids.has(t.to) && !(t.from && ids.has(t.from)))
+      .reduce((sum, t) => sum + t.amount, 0);
+  };
+
+  // History of a set of accounts. Transfers between two accounts in the set
+  // (a group router filling its own subaccounts) are left out.
+  activity = (ids: Set<string>, filter: "all" | "in" | "out") => {
+    const has = (id: string | undefined) => !!id && ids.has(id);
+    return this.s.tx
+      .filter((t) => (has(t.to) || has(t.from)) && !(has(t.to) && has(t.from)))
+      .filter((t) => filter === "all" || (filter === "in" ? has(t.to) : t.type === "payment"))
+      .sort((a, b) => b.ts - a.ts);
+  };
+
+  groupFlows = (g: Group, period: Period) => {
+    const since = period === "all" ? 0 : Date.now() - Number(period) * DAY;
+    const ids = new Set(this.groupAccounts(g.id).map((a) => a.id));
+    const by = new Map<string, FlowRow>(this.members(g).map((m) => [m.user, { user: m.user, amount: 0, count: 0 }]));
+    const counted = new Set<string>();
+    let out = 0;
+    let outCount = 0;
+    for (const t of this.s.tx) {
+      if (t.ts < since) continue;
+      if (t.type === "transfer" && t.to && ids.has(t.to) && !(t.from && ids.has(t.from))) {
+        let e = by.get(t.actor);
+        if (!e) {
+          e = { user: t.actor, amount: 0, count: 0, former: true };
+          by.set(t.actor, e);
+        }
+        if (e.first === undefined || e.first > t.ts) e.first = t.ts;
+        e.amount += t.amount;
+        const key = t.via || t.id; // a split counts as one contribution
+        if (!counted.has(key)) {
+          counted.add(key);
+          e.count += 1;
+        }
+      } else if (t.type === "payment" && t.from && ids.has(t.from)) {
+        out += t.amount;
+        outCount += 1;
+      }
+    }
+    return { rows: [...by.values()], out, outCount };
+  };
+
+  // "You" and everyone else folded into one row, for private groups.
+  collapseRows = (rows: FlowRow[]): FlowRow[] => {
+    const mine = rows.find((r) => r.user === this.me) || { user: this.me, amount: 0, count: 0 };
+    const rest = rows.filter((r) => r.user !== this.me);
+    return [
+      mine,
+      {
+        user: "", others: true, n: rest.length,
+        amount: rest.reduce((sum, r) => sum + r.amount, 0),
+        count: rest.reduce((sum, r) => sum + r.count, 0),
+      },
+    ];
+  };
+}

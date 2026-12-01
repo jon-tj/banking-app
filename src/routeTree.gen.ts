@@ -10,33 +10,193 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DepositRouteImport } from './routes/deposit'
+import { Route as HomeRouteImport } from './routes/home'
+import { Route as NewRouteImport } from './routes/new'
+import { Route as PayRouteImport } from './routes/pay'
+import { Route as RouterRouteImport } from './routes/router'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as TransferRouteImport } from './routes/transfer'
+import { Route as AccountIdRouteImport } from './routes/account.$id'
+import { Route as GroupIdIndexRouteImport } from './routes/group.$id.index'
+import { Route as GroupIdRouterRouteImport } from './routes/group.$id.router'
+import { Route as GroupIdSettingsRouteImport } from './routes/group.$id.settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DepositRoute = DepositRouteImport.update({
+  id: '/deposit',
+  path: '/deposit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomeRoute = HomeRouteImport.update({
+  id: '/home',
+  path: '/home',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewRoute = NewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PayRoute = PayRouteImport.update({
+  id: '/pay',
+  path: '/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RouterRoute = RouterRouteImport.update({
+  id: '/router',
+  path: '/router',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TransferRoute = TransferRouteImport.update({
+  id: '/transfer',
+  path: '/transfer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountIdRoute = AccountIdRouteImport.update({
+  id: '/account/$id',
+  path: '/account/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupIdIndexRoute = GroupIdIndexRouteImport.update({
+  id: '/group/$id/',
+  path: '/group/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupIdRouterRoute = GroupIdRouterRouteImport.update({
+  id: '/group/$id/router',
+  path: '/group/$id/router',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupIdSettingsRoute = GroupIdSettingsRouteImport.update({
+  id: '/group/$id/settings',
+  path: '/group/$id/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
+  '/home': typeof HomeRoute
+  '/new': typeof NewRoute
+  '/pay': typeof PayRoute
+  '/router': typeof RouterRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/transfer': typeof TransferRoute
+  '/account/$id': typeof AccountIdRoute
+  '/group/$id/router': typeof GroupIdRouterRoute
+  '/group/$id/settings': typeof GroupIdSettingsRoute
+  '/group/$id/': typeof GroupIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
+  '/home': typeof HomeRoute
+  '/new': typeof NewRoute
+  '/pay': typeof PayRoute
+  '/router': typeof RouterRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/transfer': typeof TransferRoute
+  '/account/$id': typeof AccountIdRoute
+  '/group/$id/router': typeof GroupIdRouterRoute
+  '/group/$id/settings': typeof GroupIdSettingsRoute
+  '/group/$id': typeof GroupIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
+  '/home': typeof HomeRoute
+  '/new': typeof NewRoute
+  '/pay': typeof PayRoute
+  '/router': typeof RouterRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/transfer': typeof TransferRoute
+  '/account/$id': typeof AccountIdRoute
+  '/group/$id/router': typeof GroupIdRouterRoute
+  '/group/$id/settings': typeof GroupIdSettingsRoute
+  '/group/$id/': typeof GroupIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/deposit'
+    | '/home'
+    | '/new'
+    | '/pay'
+    | '/router'
+    | '/setup'
+    | '/signup'
+    | '/transfer'
+    | '/account/$id'
+    | '/group/$id/router'
+    | '/group/$id/settings'
+    | '/group/$id/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/deposit'
+    | '/home'
+    | '/new'
+    | '/pay'
+    | '/router'
+    | '/setup'
+    | '/signup'
+    | '/transfer'
+    | '/account/$id'
+    | '/group/$id/router'
+    | '/group/$id/settings'
+    | '/group/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/deposit'
+    | '/home'
+    | '/new'
+    | '/pay'
+    | '/router'
+    | '/setup'
+    | '/signup'
+    | '/transfer'
+    | '/account/$id'
+    | '/group/$id/router'
+    | '/group/$id/settings'
+    | '/group/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DepositRoute: typeof DepositRoute
+  HomeRoute: typeof HomeRoute
+  NewRoute: typeof NewRoute
+  PayRoute: typeof PayRoute
+  RouterRoute: typeof RouterRoute
+  SetupRoute: typeof SetupRoute
+  SignupRoute: typeof SignupRoute
+  TransferRoute: typeof TransferRoute
+  AccountIdRoute: typeof AccountIdRoute
+  GroupIdRouterRoute: typeof GroupIdRouterRoute
+  GroupIdSettingsRoute: typeof GroupIdSettingsRoute
+  GroupIdIndexRoute: typeof GroupIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +208,107 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/deposit': {
+      id: '/deposit'
+      path: '/deposit'
+      fullPath: '/deposit'
+      preLoaderRoute: typeof DepositRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home': {
+      id: '/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof HomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/new': {
+      id: '/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pay': {
+      id: '/pay'
+      path: '/pay'
+      fullPath: '/pay'
+      preLoaderRoute: typeof PayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/router': {
+      id: '/router'
+      path: '/router'
+      fullPath: '/router'
+      preLoaderRoute: typeof RouterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/transfer': {
+      id: '/transfer'
+      path: '/transfer'
+      fullPath: '/transfer'
+      preLoaderRoute: typeof TransferRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account/$id': {
+      id: '/account/$id'
+      path: '/account/$id'
+      fullPath: '/account/$id'
+      preLoaderRoute: typeof AccountIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/group/$id/': {
+      id: '/group/$id/'
+      path: '/group/$id'
+      fullPath: '/group/$id/'
+      preLoaderRoute: typeof GroupIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/group/$id/router': {
+      id: '/group/$id/router'
+      path: '/group/$id/router'
+      fullPath: '/group/$id/router'
+      preLoaderRoute: typeof GroupIdRouterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/group/$id/settings': {
+      id: '/group/$id/settings'
+      path: '/group/$id/settings'
+      fullPath: '/group/$id/settings'
+      preLoaderRoute: typeof GroupIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DepositRoute: DepositRoute,
+  HomeRoute: HomeRoute,
+  NewRoute: NewRoute,
+  PayRoute: PayRoute,
+  RouterRoute: RouterRoute,
+  SetupRoute: SetupRoute,
+  SignupRoute: SignupRoute,
+  TransferRoute: TransferRoute,
+  AccountIdRoute: AccountIdRoute,
+  GroupIdRouterRoute: GroupIdRouterRoute,
+  GroupIdSettingsRoute: GroupIdSettingsRoute,
+  GroupIdIndexRoute: GroupIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
