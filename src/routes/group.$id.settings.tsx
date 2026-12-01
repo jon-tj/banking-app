@@ -2,21 +2,24 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Avatar, BackLink, Icon, Missing } from "@/components/bank/ui";
-import { ROLES, VIS, VIS_KEYS, isActive, makeNo, newId, won, type Bank, type MemberRole } from "@/lib/bank/core";
+import { ROLES, VIS, VIS_KEYS, fmtTime, isActive, won } from "@/lib/bank/core";
 import { pageHead } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/group/$id/settings")({
-  head: () => pageHead("Members & settings", "Members, roles, invitations, accounts and the group number of an FBD Bank group."),
+  head: () => pageHead("Members & settings", "Members, roles, invitations, accounts, the group number and the change log of an FBD Bank group."),
   component: SettingsPage,
 });
 
 function SettingsPage() {
   const { id } = Route.useParams();
   const v = useAuthed();
+  const act = useAct();
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [newName, setNewName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("contributor");
   if (!v) return null;
   const g = v.group(id);
   const me = v.me;
@@ -24,54 +27,29 @@ function SettingsPage() {
   const owner = g.owner === me;
   const accts = v.groupAccounts(g.id);
   const rt = v.groupRouter(g.id);
-  const candidates = v.s.users.filter((u) => !v.groupRole(u.id, g) && !g.members.some((m) => m.user === u.id && m.state === "invited"));
   const pending = g.members.filter((m) => !isActive(m));
   const name = (uid: string) => v.user(uid)?.name ?? "Someone";
-  // Only the group's own number keeps an account open; members' rules for it become inactive.
-  const usedByRouter = (aid: string) => !!rt && (rt.rest === aid || rt.rules.some((x) => x.to === aid));
-  const inGroup = (fn: (grp: Bank["groups"][number], s: Bank) => void) =>
-    update((s) => { const grp = s.groups.find((x) => x.id === g.id); if (grp) fn(grp, s); });
+  const log = v.s.log.filter((l) => l.group === g.id).sort((a, b) => b.ts - a.ts);
 
-  const remove = (uid: string) => {
-    const m = g.members.find((x) => x.user === uid);
-    inGroup((grp) => { grp.members = grp.members.filter((x) => x.user !== uid); });
-    toast(m?.state === "invited" ? `Invitation to ${name(uid)} withdrawn` : `${name(uid)} is no longer a member`);
-  };
-  const invite = (ev: FormEvent<HTMLFormElement>) => {
+  const invite = async (ev: FormEvent) => {
     ev.preventDefault();
-    const f = new FormData(ev.currentTarget);
-    const uid = String(f.get("user"));
-    const role = String(f.get("role")) === "payer" ? "payer" : "contributor";
-    inGroup((grp) => {
-      grp.members = grp.members.filter((m) => m.user !== uid); // replaces a declined invitation
-      grp.members.push({ user: uid, role, state: "invited", invited: Date.now() });
-    });
-    toast(`Invitation sent to ${name(uid)}`);
+    if ((await act("invite", [g.id, email, role], `Invitation sent to ${email.trim()}`)) !== null) setEmail("");
   };
-  const leave = () => {
+  const leave = async () => {
     const mine = v.routerOf(me);
     const stopped = mine ? mine.rules.filter((r) => v.acct(r.to)?.group === g.id).length : 0;
-    inGroup((grp) => { grp.members = grp.members.filter((m) => m.user !== me); });
-    toast(`You left ${g.name}` + (stopped ? ". Your router rules for it are now inactive." : ""));
-    void navigate({ to: "/home" });
+    const ok = await act("leaveGroup", [g.id], `You left ${g.name}` + (stopped ? ". Your router rules for it are now inactive." : ""));
+    if (ok !== null) void navigate({ to: "/home" });
   };
-  const saveRename = (ev: FormEvent) => {
+  const saveRename = async (ev: FormEvent) => {
     ev.preventDefault();
     if (!renaming) return;
     const n = renaming.name.trim();
-    const a = v.acct(renaming.id);
-    setRenaming(null);
-    if (!n || !a || n === a.name) return;
-    update((s) => { const x = s.accounts.find((y) => y.id === a.id); if (x) x.name = n; });
-    toast(`Renamed to ${n}`);
+    if (n === v.acct(renaming.id)?.name || (await act("renameAccount", [renaming.id, n], `Renamed to ${n}`)) !== null) setRenaming(null);
   };
-  const addAccount = (ev: FormEvent) => {
+  const addAccount = async (ev: FormEvent) => {
     ev.preventDefault();
-    const n = newName.trim();
-    if (!n) return toast("Enter a name for the account.", "error");
-    update((s) => { s.accounts.push({ id: newId("a"), type: "owt", group: g.id, name: n, no: makeNo("owt"), created: Date.now() }); });
-    setNewName("");
-    toast(`${n} added`);
+    if ((await act("addGroupAccount", [g.id, newName], `${newName.trim()} added`)) !== null) setNewName("");
   };
 
   return (
@@ -86,7 +64,7 @@ function SettingsPage() {
             {VIS_KEYS.map((k) => (
               <label key={k} className={`vis ${g.visibility === k ? "on" : ""}`}>
                 <input type="radio" name="vis" value={k} checked={g.visibility === k}
-                  onChange={() => { inGroup((grp) => { grp.visibility = k; }); toast(`Contributions are now ${VIS[k].label.toLowerCase()}`); }} />
+                  onChange={() => void act("setVisibility", [g.id, k], `Contributions are now ${VIS[k].label.toLowerCase()}`)} />
                 <span className="vis-top"><Icon name={VIS[k].icon} /> <strong>{VIS[k].label}</strong></span>
                 <span className="muted small">{VIS[k].text}</span>
               </label>
@@ -109,15 +87,12 @@ function SettingsPage() {
               ) : (
                 <>
                   <select className="mini-select" aria-label={`Role of ${name(m.user)}`} value={m.role}
-                    onChange={(e) => {
-                      const role: MemberRole = e.target.value === "payer" ? "payer" : "contributor";
-                      inGroup((grp) => { const x = grp.members.find((y) => y.user === m.user); if (x) x.role = role; });
-                      toast(`${v.firstName(m.user)} is now a ${role}`);
-                    }}>
+                    onChange={(e) => void act("setRole", [g.id, m.user, e.target.value], `${v.firstName(m.user)} is now a ${e.target.value}`)}>
                     <option value="payer">Payer</option>
                     <option value="contributor">Contributor</option>
                   </select>
-                  <button type="button" className="icon-btn" title="Remove" aria-label={`Remove ${name(m.user)}`} onClick={() => remove(m.user)}><Icon name="trash" /></button>
+                  <button type="button" className="icon-btn" title="Remove" aria-label={`Remove ${name(m.user)}`}
+                    onClick={() => void act("removeMember", [g.id, m.user], `${name(m.user)} is no longer a member`)}><Icon name="trash" /></button>
                 </>
               )}
             </li>
@@ -127,27 +102,26 @@ function SettingsPage() {
               <Avatar v={v} uid={m.user} />
               <span className="grow"><strong>{name(m.user)}</strong><span className="muted small">{v.user(m.user)?.email}</span></span>
               <span className={`role ${m.state ?? ""}`}>{m.state === "invited" ? `Invited as ${m.role} · waiting` : "Declined"}</span>
-              <button type="button" className="icon-btn" title={m.state === "invited" ? "Withdraw invitation" : "Remove"} onClick={() => remove(m.user)}><Icon name="trash" /></button>
+              <button type="button" className="icon-btn" title={m.state === "invited" ? "Withdraw invitation" : "Remove"}
+                onClick={() => void act("removeMember", [g.id, m.user], m.state === "invited" ? `Invitation to ${name(m.user)} withdrawn` : `${name(m.user)} removed`)}><Icon name="trash" /></button>
             </li>
           ))}
         </ul>
         {owner ? (
-          candidates.length ? (
-            <>
-              <form className="row invite" onSubmit={invite}>
-                <label className="field grow"><span>Invite</span>
-                  <select name="user">{candidates.map((u) => <option key={u.id} value={u.id}>{u.name} — {u.email}</option>)}</select>
-                </label>
-                <label className="field"><span>Role</span>
-                  <select name="role"><option value="contributor">Contributor</option><option value="payer">Payer</option></select>
-                </label>
-                <button className="btn primary"><Icon name="plus" /> Invite</button>
-              </form>
-              <p className="muted small">Invited users see that this group’s contributions are {VIS[g.visibility].label.toLowerCase()}, and join only if they accept.</p>
-            </>
-          ) : <p className="muted">Everyone in the demo is already a member or invited.</p>
+          <>
+            <form className="row invite" onSubmit={(ev) => void invite(ev)}>
+              <label className="field grow"><span>Invite by e-mail</span>
+                <input type="email" placeholder="name@example.com" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+              <label className="field"><span>Role</span>
+                <select value={role} onChange={(e) => setRole(e.target.value)}><option value="contributor">Contributor</option><option value="payer">Payer</option></select>
+              </label>
+              <button className="btn primary"><Icon name="plus" /> Invite</button>
+            </form>
+            <p className="muted small">Invited users see that this group’s contributions are {VIS[g.visibility].label.toLowerCase()}, and join only if they accept.</p>
+          </>
         ) : (
-          <button type="button" className="btn" onClick={leave}><Icon name="out" /> Leave group</button>
+          <button type="button" className="btn" onClick={() => void leave()}><Icon name="out" /> Leave group</button>
         )}
       </section>
 
@@ -155,12 +129,12 @@ function SettingsPage() {
         <div className="side-head"><h3>Accounts</h3><span className="muted small">Each account is a budget. Payments are made from a specific account.</span></div>
         <ul className="ppl big">
           {accts.map((a) => {
-            const bal = v.balance(a.id);
+            const why = v.closeBlock(a);
             return (
               <li key={a.id}>
                 <span className="type-ic"><Icon name="funnel" /></span>
                 {renaming?.id === a.id ? (
-                  <form className="rename grow" style={{ flexDirection: "row" }} onSubmit={saveRename}>
+                  <form className="rename grow" style={{ flexDirection: "row" }} onSubmit={(ev) => void saveRename(ev)}>
                     <input autoFocus aria-label="New name for this account" value={renaming.name} onChange={(e) => setRenaming({ id: a.id, name: e.target.value })} />
                     <button className="btn primary">Save</button>
                     <button type="button" className="btn" onClick={() => setRenaming(null)}>Cancel</button>
@@ -168,12 +142,11 @@ function SettingsPage() {
                 ) : (
                   <>
                     <span className="grow"><strong>{a.name}</strong><span className="muted small">{a.no}{rt ? " · " + (v.ruleText(rt, a.id) || "no rule") : ""}</span></span>
-                    <strong className="num">{won(bal)}</strong>
+                    <strong className="num">{won(v.balance(a.id))}</strong>
                     {owner && <button type="button" className="icon-btn" title="Rename" aria-label={`Rename ${a.name}`} onClick={() => setRenaming({ id: a.id, name: a.name })}><Icon name="pen" /></button>}
-                    {owner && accts.length > 1 && (
-                      <button type="button" className="icon-btn" aria-label={`Close ${a.name}`} disabled={!!bal || usedByRouter(a.id)}
-                        title={bal ? "Only empty accounts can be closed" : usedByRouter(a.id) ? "Change the group number’s rules for this account first" : "Close account"}
-                        onClick={() => { update((s) => { const x = s.accounts.find((y) => y.id === a.id); if (x) x.closed = true; }); toast("Account closed"); }}>
+                    {owner && (
+                      <button type="button" className="icon-btn" aria-label={`Close ${a.name}`} disabled={!!why} title={why || "Close account"}
+                        onClick={() => void act("closeAccount", [a.id], "Account closed")}>
                         <Icon name="trash" />
                       </button>
                     )}
@@ -184,7 +157,7 @@ function SettingsPage() {
           })}
         </ul>
         {owner && (
-          <form className="row" onSubmit={addAccount}>
+          <form className="row" onSubmit={(ev) => void addAccount(ev)}>
             <label className="field grow"><span>New account</span><input placeholder="e.g. Snacks" autoComplete="off" value={newName} onChange={(e) => setNewName(e.target.value)} /></label>
             <button className="btn"><Icon name="plus" /> Add account</button>
           </form>
@@ -200,20 +173,27 @@ function SettingsPage() {
               {rt.rules.map((r, i) => <li key={i}>{r.mode === "pct" ? r.value + "%" : won(r.value)} → {v.acct(r.to)?.name}</li>)}
               <li>Rest → {v.acct(rt.rest)?.name}</li>
             </ul>
-            {owner && <Link className="btn" to="/group/$id/router" params={{ id: g.id }}>Edit split rules</Link>}
+            <Link className="btn" to="/group/$id/router" params={{ id: g.id }}>{owner ? "Edit split rules" : "View split rules"}</Link>
           </>
         ) : (
           <>
             <p className="muted">Members pay straight into {accts.length === 1 ? "the account" : "one of the accounts"}. A group number splits each payment between the accounts automatically.</p>
-            {owner && accts[0] && (
+            {owner && (
               <button type="button" className="btn" onClick={() => {
-                const rest = accts[0]?.id ?? "";
-                update((s) => { s.routers.push({ id: "rt-" + g.id, group: g.id, no: makeNo("router"), rest, rules: [] }); });
-                void navigate({ to: "/group/$id/router", params: { id: g.id } });
+                void act("createGroupRouter", [g.id]).then((ok) => { if (ok !== null) void navigate({ to: "/group/$id/router", params: { id: g.id } }); });
               }}><Icon name="plus" /> Create a group number</button>
             )}
           </>
         )}
+      </section>
+
+      <section className="card">
+        <div className="side-head"><h3>Change log</h3><span className="muted small">Every change, with who made it and when</span></div>
+        {log.length ? (
+          <ul className="steps">
+            {log.map((l, i) => <li key={i}><strong>{name(l.actor)}</strong> · {l.text} <span className="muted small">{fmtTime(l.ts)}</span></li>)}
+          </ul>
+        ) : <div className="empty-sm">No changes recorded yet.</div>}
       </section>
     </div>
   );

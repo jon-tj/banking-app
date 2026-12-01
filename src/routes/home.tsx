@@ -1,9 +1,10 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { Avatar, Icon, TemplateChip, TypeChip, VisChip } from "@/components/bank/ui";
 import { ROLES, VIS, won, type Account, type Group, type View } from "@/lib/bank/core";
 import { pageHead } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/home")({
   head: () => pageHead("Accounts", "Your personal accounts, your groups, your router and your invitations at FBD Bank."),
@@ -48,8 +49,14 @@ function GroupCard({ v, g }: { v: View; g: Group }) {
 function Home() {
   const v = useAuthed();
   const navigate = useNavigate();
-  if (!v) return null;
+  const act = useAct();
+  const isAdmin = !!v?.isAdmin(v.me);
+  useEffect(() => {
+    if (isAdmin) void navigate({ to: "/admin", replace: true });
+  }, [isAdmin, navigate]);
+  if (!v || isAdmin) return null;
   const me = v.me;
+  const asked = v.s.consents.filter((c) => c.state === "pending").length;
   const personal = v.myPersonal();
   const groups = v.myGroups();
   const invites = v.invitationsFor(me);
@@ -57,15 +64,9 @@ function Home() {
   const rt = v.routerOf(me);
   const hour = new Date().getHours();
 
-  const answer = (g: Group, accept: boolean) => {
-    update((s) => {
-      const m = s.groups.find((x) => x.id === g.id)?.members.find((x) => x.user === me);
-      if (!m) return;
-      m.state = accept ? "active" : "declined";
-      if (accept) m.joined = Date.now();
-    });
-    toast(accept ? `You joined ${g.name}` : `Invitation to ${g.name} declined`);
-    if (accept) void navigate({ to: "/group/$id", params: { id: g.id } });
+  const answer = async (g: Group, accept: boolean) => {
+    const ok = await act("answerInvite", [g.id, accept], accept ? `You joined ${g.name}` : `Invitation to ${g.name} declined`);
+    if (ok !== null && accept) void navigate({ to: "/group/$id", params: { id: g.id } });
   };
 
   return (
@@ -103,6 +104,16 @@ function Home() {
         </Link>
       </section>
 
+      {asked > 0 && (
+        <p className="note">
+          <Icon name="shield" />
+          <span>
+            An administrator asks for your consent to see your personal details ({asked} request{asked === 1 ? "" : "s"}).{" "}
+            <Link to="/reports">Review under Reports &amp; consent</Link>
+          </span>
+        </p>
+      )}
+
       {invites.length > 0 && (
         <section className="sect">
           <div className="sect-head"><h2>Invitations</h2><span className="muted small">You join a group only if you accept.</span></div>
@@ -119,8 +130,8 @@ function Home() {
                   </p>
                   <p className="note"><Icon name={VIS[g.visibility].icon} /><span><strong>{VIS[g.visibility].label}:</strong> {VIS[g.visibility].text}</span></p>
                   <div className="row end">
-                    <button type="button" className="btn" onClick={() => answer(g, false)}>Decline</button>
-                    <button type="button" className="btn primary" onClick={() => answer(g, true)}><Icon name="check" /> Accept and join</button>
+                    <button type="button" className="btn" onClick={() => void answer(g, false)}>Decline</button>
+                    <button type="button" className="btn primary" onClick={() => void answer(g, true)}><Icon name="check" /> Accept and join</button>
                   </div>
                 </div>
               );

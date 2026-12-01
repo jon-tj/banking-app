@@ -2,9 +2,9 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Icon, MoneyInput, SplitPreview, TargetOptions, Verdict } from "@/components/bank/ui";
-import { DEPOSIT_LIMIT, deposit, digits, isRouter, won, type Target, type View } from "@/lib/bank/core";
+import { DEPOSIT_LIMIT, digits, isRouter, won, type Target, type View } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/deposit")({
   validateSearch: strSearch("to"),
@@ -21,6 +21,7 @@ function DepositPage() {
 
 function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
   const navigate = useNavigate();
+  const act = useAct();
   const me = v.me;
   const rt = v.routerOf(me);
   const tos: Target[] = [...(rt ? [rt] : []), ...v.myPersonal()];
@@ -34,26 +35,20 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
   const why = v.depositBlock(me, t);
   const amt = digits(amount);
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (why || !t) return toast(why, "error");
-    if (amt <= 0) return toast("Enter an amount above ₩0.", "error");
-    if (amt > DEPOSIT_LIMIT) return toast(`Deposits are limited to ${won(DEPOSIT_LIMIT)}.`, "error");
-    update((s) => { deposit(s, t.id, amt, payer.trim() || "Cash deposit", memo.trim(), me); });
-    if (toRouter) {
-      toast(`${won(amt)} received and split by your router`);
-      void navigate({ to: "/router" });
-    } else {
-      toast(`${won(amt)} deposited`);
-      void navigate({ to: "/account/$id", params: { id: t.id } });
-    }
+    if (!t) return;
+    const ok = await act("deposit", [t.id, amt, payer, memo], toRouter ? `${won(amt)} received and split by your router` : `${won(amt)} deposited`);
+    if (ok === null) return;
+    if (toRouter) void navigate({ to: "/router" });
+    else void navigate({ to: "/account/$id", params: { id: t.id } });
   };
 
   return (
     <>
       <div className="pagehead"><h1 className="page-title">Deposit</h1><p className="muted">Simulate money arriving from outside the bank, like a salary or a cash deposit.</p></div>
       <div className="two-col">
-        <form className="card form" onSubmit={submit}>
+        <form className="card form" onSubmit={(ev) => void submit(ev)}>
           <label className="field"><span>Deposit to</span>
             <select name="to" value={toId} onChange={(e) => setToId(e.target.value)}>
               <TargetOptions v={v} list={tos} block={(x) => v.depositBlock(me, x)} />

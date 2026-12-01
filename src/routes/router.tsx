@@ -2,9 +2,8 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { RouterEditor } from "@/components/bank/RouterEditor";
 import { BackLink, CopyNo, Icon } from "@/components/bank/ui";
-import { makeNo } from "@/lib/bank/core";
 import { pageHead } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/router")({
   head: () => pageHead("Router", "A virtual account number that splits every income between your accounts and your groups."),
@@ -13,6 +12,7 @@ export const Route = createFileRoute("/router")({
 
 function RouterPage() {
   const v = useAuthed();
+  const act = useAct();
   if (!v) return null;
   const me = v.me;
   const rt = v.routerOf(me);
@@ -31,10 +31,7 @@ function RouterPage() {
           </p>
           <p className="muted">Use it as your salary account to fund your savings and your groups automatically.</p>
           {first ? (
-            <button type="button" className="btn primary" onClick={() => {
-              update((s) => { s.routers.push({ id: "rt-" + me, owner: me, no: makeNo("router"), rest: first.id, rules: [] }); });
-              toast("Router created");
-            }}><Icon name="plus" /> Create my router</button>
+            <button type="button" className="btn primary" onClick={() => void act("createRouter", [], "Router created")}><Icon name="plus" /> Create my router</button>
           ) : (
             <>
               <p className="note"><Icon name="info" /> You need a spending account first, to receive what’s left over.</p>

@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as DepositRouteImport } from './routes/deposit'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as PayRouteImport } from './routes/pay'
+import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RouterRouteImport } from './routes/router'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -26,6 +28,11 @@ import { Route as GroupIdSettingsRouteImport } from './routes/group.$id.settings
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DepositRoute = DepositRouteImport.update({
@@ -46,6 +53,11 @@ const NewRoute = NewRouteImport.update({
 const PayRoute = PayRouteImport.update({
   id: '/pay',
   path: '/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RouterRoute = RouterRouteImport.update({
@@ -91,10 +103,12 @@ const GroupIdSettingsRoute = GroupIdSettingsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/deposit': typeof DepositRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/pay': typeof PayRoute
+  '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
@@ -106,10 +120,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/deposit': typeof DepositRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/pay': typeof PayRoute
+  '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
@@ -122,10 +138,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/deposit': typeof DepositRoute
   '/home': typeof HomeRoute
   '/new': typeof NewRoute
   '/pay': typeof PayRoute
+  '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
@@ -139,10 +157,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/deposit'
     | '/home'
     | '/new'
     | '/pay'
+    | '/reports'
     | '/router'
     | '/setup'
     | '/signup'
@@ -154,10 +174,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/deposit'
     | '/home'
     | '/new'
     | '/pay'
+    | '/reports'
     | '/router'
     | '/setup'
     | '/signup'
@@ -169,10 +191,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/deposit'
     | '/home'
     | '/new'
     | '/pay'
+    | '/reports'
     | '/router'
     | '/setup'
     | '/signup'
@@ -185,10 +209,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
   DepositRoute: typeof DepositRoute
   HomeRoute: typeof HomeRoute
   NewRoute: typeof NewRoute
   PayRoute: typeof PayRoute
+  ReportsRoute: typeof ReportsRoute
   RouterRoute: typeof RouterRoute
   SetupRoute: typeof SetupRoute
   SignupRoute: typeof SignupRoute
@@ -206,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deposit': {
@@ -234,6 +267,13 @@ declare module '@tanstack/react-router' {
       path: '/pay'
       fullPath: '/pay'
       preLoaderRoute: typeof PayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/router': {
@@ -297,10 +337,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
   DepositRoute: DepositRoute,
   HomeRoute: HomeRoute,
   NewRoute: NewRoute,
   PayRoute: PayRoute,
+  ReportsRoute: ReportsRoute,
   RouterRoute: RouterRoute,
   SetupRoute: SetupRoute,
   SignupRoute: SignupRoute,

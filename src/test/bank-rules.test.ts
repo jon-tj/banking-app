@@ -66,7 +66,7 @@ describe("what can go where", () => {
   it("lets only the owner and payers pay from a group, never below zero", () => {
     expect(minji.payBlock("joon", minji.acct("home"))).toBe("");
     expect(minji.payBlock("jiho", minji.acct("club-mat"))).not.toBe("");
-    expect(minji.payBlock("minji", minji.acct("home"), minji.balance("home") + 1)).toContain("below zero");
+    expect(minji.payBlock("minji", minji.acct("home"), minji.balance("home") + 1)).toContain("Insufficient balance");
   });
 
   it("never pays from savings", () => {

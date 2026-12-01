@@ -684,6 +684,16 @@
   .who .who-btn { font: inherit; color: var(--ink); }
   .rename { display: flex; gap: 8px; align-items: center; }
   .rename input { padding: 7px 10px; }
+  .search { width: 170px; padding: 6px 11px; font-size: .85rem; border-radius: 11px; }
+  .role .icon { width: 12px; height: 12px; }
+  .admin-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .admin-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .admin-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .scroll-x { overflow-x: auto; }
+  .steps { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; font-size: .88rem; }
+  .flag-card { display: flex; flex-direction: column; gap: 10px; }
+  .flag-card p { margin: 0; }
+  textarea { font: inherit; color: var(--ink); width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); }
   .rule-n.off { background: var(--bad-soft); color: var(--bad); }
   button.acard { font: inherit; text-align: left; cursor: pointer; }
 

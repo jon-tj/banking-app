@@ -2,9 +2,9 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { BackLink, Icon } from "@/components/bank/ui";
-import { TYPES, makeNo, newId } from "@/lib/bank/core";
+import { TYPES } from "@/lib/bank/core";
 import { pageHead } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/new")({
   head: () => pageHead("Open an account", "Open a spending or savings account at FBD Bank, or set up a group to share money."),
@@ -16,24 +16,23 @@ const PLACEHOLDER = { spending: "Everyday", savings: "Holiday" } as const;
 function NewAccount() {
   const v = useAuthed();
   const navigate = useNavigate();
+  const act = useAct();
   const [type, setType] = useState<"spending" | "savings">("spending");
   const [name, setName] = useState("");
   if (!v) return null;
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     const n = name.trim() || PLACEHOLDER[type];
-    const id = newId("a");
-    update((s) => { s.accounts.push({ id, type, owner: v.me, name: n, no: makeNo(type), created: Date.now() }); });
-    toast(`${n} opened`);
-    void navigate({ to: "/account/$id", params: { id } });
+    const id = await act("openAccount", [type, n], `${n} opened`);
+    if (id) void navigate({ to: "/account/$id", params: { id } });
   };
 
   return (
     <div className="narrow wider">
       <BackLink to="/home">Accounts</BackLink>
       <h1 className="page-title">Open an account</h1>
-      <form className="form" onSubmit={submit}>
+      <form className="form" onSubmit={(ev) => void submit(ev)}>
         <div className="types">
           {(["spending", "savings"] as const).map((k) => {
             const t = TYPES[k];

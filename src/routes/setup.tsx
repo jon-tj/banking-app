@@ -2,9 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { BackLink, Icon } from "@/components/bank/ui";
-import { TEMPLATES, TEMPLATE_KEYS, VIS, VIS_KEYS, digits, makeNo, newId, type Account, type Group, type TemplateKey, type View, type Visibility } from "@/lib/bank/core";
+import { TEMPLATES, TEMPLATE_KEYS, VIS, VIS_KEYS, digits, type TemplateKey, type View, type Visibility } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
-import { toast, update, useAuthed } from "@/lib/bank/store";
+import { toast, useAct, useAuthed } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/setup")({
   validateSearch: strSearch("template"),
@@ -25,15 +25,15 @@ const DEFAULT_BUDGETS = (): Budget[] => [{ name: "Marketing", pct: 20 }, { name:
 
 function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
   const navigate = useNavigate();
+  const act = useAct();
   const me = v.me;
-  const others = v.s.users.filter((u) => u.id !== me);
   const [k, setK] = useState<TemplateKey>(start);
   const [name, setName] = useState(TEMPLATES[start].name);
   const [vis, setVis] = useState<Visibility>(TEMPLATES[start].visibility);
-  const [partner, setPartner] = useState(others[0]?.id ?? "");
+  const [partner, setPartner] = useState("");
   const [pct, setPct] = useState("30");
   const [budgets, setBudgets] = useState(DEFAULT_BUDGETS);
-  const [err, setErr] = useState("");
+  const err = "";
   const t = TEMPLATES[k];
   const sum = budgets.reduce((s, b) => s + b.pct, 0);
   const pick = (key: TemplateKey) => {
@@ -41,50 +41,22 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
     setName(TEMPLATES[key].name);
     setVis(TEMPLATES[key].visibility);
     setBudgets(DEFAULT_BUDGETS());
-    setErr("");
   };
   const setBudget = (i: number, patch: Partial<Budget>) => setBudgets((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     const gname = name.trim() || t.name;
-    if (k === "club") {
-      if (budgets.some((b) => !b.name.trim())) return setErr("Give every budget a name.");
-      if (sum !== 100) return setErr("The budgets must add up to exactly 100%.");
-    }
-    const share = k === "couple" ? digits(pct) : 0;
-    if (k === "couple" && (share < 1 || share > 100)) return setErr("Choose a share between 1 and 100%.");
-
-    const id = newId("g");
-    update((s) => {
-      const g: Group = { id, name: gname, template: k, visibility: vis, owner: me, members: [], created: Date.now() };
-      if (k === "couple" && partner) g.members.push({ user: partner, role: "payer", state: "invited", invited: Date.now() });
-      s.groups.push(g);
-      const mk = (n: string, i = 0): Account => {
-        const a: Account = { id: `${id}-${i}`, type: "owt", group: id, name: n, no: makeNo("owt"), created: Date.now() };
-        s.accounts.push(a);
-        return a;
-      };
-      if (k === "club") {
-        const accts = budgets.map((b, i) => mk(b.name.trim(), i));
-        s.routers.push({
-          id: "rt-" + id, group: id, no: makeNo("router"), rest: accts[accts.length - 1]?.id ?? "",
-          rules: accts.slice(0, -1).map((a, i) => ({ to: a.id, mode: "pct" as const, value: budgets[i]?.pct ?? 0 })),
-        });
-      } else {
-        const a = mk(gname);
-        if (k === "couple") {
-          let rt = s.routers.find((r) => r.owner === me);
-          const sp = s.accounts.find((x) => x.owner === me && !x.closed && x.type === "spending");
-          if (!rt && sp) {
-            rt = { id: "rt-" + me, owner: me, no: makeNo("router"), rest: sp.id, rules: [] };
-            s.routers.push(rt);
-          }
-          if (rt) rt.rules.unshift({ to: a.id, mode: "pct", value: share });
-        }
-      }
-    });
-    toast(k === "couple" ? `${gname} is set up. Invitation sent to ${v.firstName(partner)}` : `${gname} is set up`);
+    const id = await act("createGroup", [{
+      template: k, name: gname, visibility: vis,
+      ...(k === "couple" ? { partner, share: digits(pct) } : {}),
+      ...(k === "club" ? { budgets } : {}),
+    }]);
+    if (!id) return;
+    const noRule = k === "couple" && !v.routerOf(me) && !v.myPersonal().some((a) => a.type === "spending");
+    toast(k === "couple"
+      ? `${gname} is set up. Invitation sent to ${partner.trim()}.` + (noRule ? " You have no spending account, so no router rule was added." : "")
+      : `${gname} is set up`);
     void navigate({ to: "/group/$id", params: { id } });
   };
 
@@ -93,7 +65,7 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
       <BackLink to="/home">Accounts</BackLink>
       <h1 className="page-title">Set up a group</h1>
       <p className="muted">Pick the template closest to your group. It only creates ordinary accounts, rules and settings, and you can change all of them later.</p>
-      <form className="form" onSubmit={submit}>
+      <form className="form" onSubmit={(ev) => void submit(ev)}>
         <div className="types four">
           {TEMPLATE_KEYS.map((key) => {
             const x = TEMPLATES[key];
@@ -113,10 +85,8 @@ function SetupForm({ v, start }: { v: View; start: TemplateKey }) {
           <label className="field"><span>Name</span><input name="gname" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></label>
           {k === "couple" && (
             <>
-              <label className="field"><span>Partner</span>
-                <select name="partner" value={partner} onChange={(e) => setPartner(e.target.value)}>
-                  {others.map((u) => <option key={u.id} value={u.id}>{u.name} — {u.email}</option>)}
-                </select>
+              <label className="field"><span>Partner’s e-mail</span>
+                <input name="partner" type="email" placeholder="joon@example.com" autoComplete="off" value={partner} onChange={(e) => setPartner(e.target.value)} />
                 <small className="muted">Invited as a payer, so both of you can pay bills. They join when they accept.</small>
               </label>
               <label className="field"><span>Your router sends this share of every income here</span>

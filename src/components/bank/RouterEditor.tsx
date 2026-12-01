@@ -1,13 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { digits, fmtMoney, fmtTime, ruleActive, won, type Router, type Rule, type Target, type View } from "@/lib/bank/core";
-import { toast, update } from "@/lib/bank/store";
+import { toast, useAct } from "@/lib/bank/store";
 
 import { Icon, MoneyInput, SplitPreview } from "./ui";
 
 export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, head }: {
   v: View; rt: Router; targets: Target[]; restTargets?: Target[]; canEdit: boolean; head: ReactNode;
 }) {
+  const act = useAct();
   const fresh = () => ({ rest: rt.rest, rules: rt.rules.map((r) => ({ ...r })) });
   const [draft, setDraft] = useState(fresh);
   const [sample, setSample] = useState(rt.group ? "30,000" : "3,000,000");
@@ -28,14 +29,8 @@ export function RouterEditor({ v, rt, targets, restTargets = targets, canEdit, h
     if (draft.rules.some((r) => !r.to)) return toast("Choose an account for every rule.", "error");
     if (draft.rules.some((r) => r.value <= 0)) return toast("Every rule needs a value above zero.", "error");
     const pct = draft.rules.filter((r) => r.mode === "pct").reduce((s, r) => s + r.value, 0);
-    update((s) => {
-      const target = s.routers.find((x) => x.id === rt.id);
-      if (target) {
-        target.rules = draft.rules.map((r) => ({ ...r }));
-        target.rest = draft.rest;
-      }
-    });
-    toast(pct > 100 ? "Rules saved. Percentages add up to more than 100%, so later rules may get nothing." : "Rules saved");
+    void act("saveRouter", [rt.id, draft.rules, draft.rest],
+      pct > 100 ? "Rules saved. Percentages add up to more than 100%, so later rules may get nothing." : "Rules saved");
   };
 
   return (

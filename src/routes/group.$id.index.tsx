@@ -3,9 +3,9 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { GroupHead } from "@/components/bank/GroupHead";
 import { Breakdown, GroupGraph } from "@/components/bank/graph";
 import { Actions, ActivityCard, Avatar, BackLink, Icon, Missing, TypeChip } from "@/components/bank/ui";
-import { ROLES, VIS, won, type Period, type Settings } from "@/lib/bank/core";
+import { ROLES, VIS, won, type Period } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
-import { update, useAuthed } from "@/lib/bank/store";
+import { useAuthed, usePrefs } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/group/$id/")({
   validateSearch: strSearch("acct"),
@@ -17,6 +17,7 @@ function GroupPage() {
   const { id } = Route.useParams();
   const search = Route.useSearch();
   const v = useAuthed();
+  const [st, set] = usePrefs();
   if (!v) return null;
   const g = v.group(id);
   const me = v.me;
@@ -28,8 +29,6 @@ function GroupPage() {
   const sel = accts.find((a) => a.id === search.acct);
   const payer = v.isPayer(me, g);
   const restricted = !v.seesAll(me, g);
-  const st = v.s.settings;
-  const set = (patch: Partial<Settings>) => update((s) => { Object.assign(s.settings, patch); });
   const payFrom = sel || first;
   const ids = new Set(sel ? [sel.id] : [...accts.map((a) => a.id), ...(rt ? [rt.id] : [])]);
   const period = (p: Period, text: string) => (

@@ -31,7 +31,12 @@ use the editor.
 
 ## Project rules
 
-- All bank data lives in the visitor's browser: `src/lib/bank/store.ts` owns it and pages read it with `useAuthed()` / `useBank()`, which return null on the server. Why: the app is a demo with example users; there is no backend.
-- Money rules (splits, who may transfer, pay or deposit) live only in `src/lib/bank/core.ts` and are covered by `src/test/bank-rules.test.ts`. Why: one tested source of truth; pages never re-implement a rule.
-- Change state only through `update(fn)` from the store, never by mutating a `View`. Why: `update` clones, saves and re-renders.
-- Screens use the ported class-based styles in the `@layer components` block of `src/styles.css` (tokens `--ink`, `--brand`, `--owt`, ...), not ad-hoc Tailwind colors. Why: keeps the demo's look consistent.
+- The bank's data lives on the server (Lovable Cloud): `src/lib/bank/bank.server.ts` stores it and `bank.functions.ts` exposes it. Browsers never read the tables directly. Why: the requirements (docs/FRS.md, CR-02) demand server-side authorisation.
+- Every change is an operation in `src/lib/bank/ops.ts`, registered with its argument schema in `registry.ts`, and run on the server through `bankOp`. An operation authorises the acting user itself and returns '' or the reason for rejection. Why: screens only hide things; the operation is the security boundary.
+- The server sends a user only `project(bank, uid)` (`project.ts`). Anything a user must not see is removed there, not in a component. Why: AC-10.7 and AC-13.6 forbid endpoints that return more.
+- Saves go through `mutateBank`, which re-runs the operation when another save got in first. Why: simultaneous requests must not lose updates or overdraw an account (AC-07.10).
+- Sign-in is the app's own (salted hashes, login attempts, 24-hour block, 30-minute idle sessions in `bank_sessions`), not Supabase Auth. Why: FR-02 specifies this behaviour exactly.
+- Administrator rights are rows in `bank_roles`, attached to users when the bank is loaded and stripped before saving. Why: roles never live on the user record.
+- Money rules live only in `core.ts`/`ops.ts` and each acceptance criterion has a test in `src/test/bank-requirements.test.ts`. Why: one tested source of truth; pages never re-implement a rule.
+- Pages read with `useAuthed()`/`useBank()` and change with `useAct()` from `store.ts`. Why: keeps the cached view in step with the server.
+- Screens use the class-based styles in the `@layer components` block of `src/styles.css` (tokens `--ink`, `--brand`, `--owt`, ...), not ad-hoc Tailwind colors. Why: keeps the demo's look consistent.

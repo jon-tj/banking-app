@@ -2,9 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 
 import { Icon, MoneyInput, SplitPreview, TargetOptions, Verdict } from "@/components/bank/ui";
-import { digits, isRouter, transfer, won } from "@/lib/bank/core";
+import { digits, isRouter, won } from "@/lib/bank/core";
 import { pageHead, strSearch } from "@/lib/bank/search";
-import { toast, update, useAuthed, type useBank } from "@/lib/bank/store";
+import { toast, useAct, useAuthed, type useBank } from "@/lib/bank/store";
 
 export const Route = createFileRoute("/transfer")({
   validateSearch: strSearch("from", "to"),
@@ -45,6 +45,7 @@ function RulesCard() {
 
 function TransferForm({ v, preFrom, preTo }: { v: V; preFrom: string | undefined; preTo: string | undefined }) {
   const navigate = useNavigate();
+  const act = useAct();
   const me = v.me;
   const froms = v.myPersonal();
   const tos = v.transferTargets();
@@ -55,22 +56,20 @@ function TransferForm({ v, preFrom, preTo }: { v: V; preFrom: string | undefined
   const [memo, setMemo] = useState("");
 
   const from = v.acct(fromId);
-  const to = toId === "__no" ? v.byNumber(no) : v.target(toId);
-  let why = "";
-  if (toId === "__no" && no.trim() && !to) why = "No open account has this number.";
-  else if (to) why = v.transferBlock(me, from, to);
   const amt = digits(amount);
+  // A number that is not one of your own accounts is looked up by the server when you send.
+  const byNo = toId === "__no";
+  const to = byNo ? v.byNumber(no) : v.target(toId);
+  const why = to ? v.transferBlock(me, from, to, amt) : byNo && from && amt > v.balance(from.id) ? `Insufficient balance. ${from.name} has ${won(v.balance(from.id))}.` : "";
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
-    const stop = why || (!to && "Choose a destination.");
-    if (stop) return toast(stop, "error");
-    if (amt <= 0) return toast("Enter an amount above ₩0.", "error");
-    if (!to || !from) return;
-    update((s) => { transfer(s, from.id, to.id, amt, me, memo.trim()); });
-    toast(`Sent ${won(amt)} to ${v.label(to.id)}`);
-    if (to.group) void navigate({ to: "/group/$id", params: { id: to.group } });
-    else void navigate({ to: "/account/$id", params: { id: v.acct(to.id)?.owner === me ? to.id : from.id } });
+    const dest = to?.id ?? (byNo ? no.trim() : "");
+    if (!dest || !from) return toast("Choose a destination.", "error");
+    const ok = await act("transfer", [from.id, dest, amt, memo], `Sent ${won(amt)}${to ? ` to ${v.label(to.id)}` : ""}`);
+    if (ok === null) return;
+    if (to?.group) void navigate({ to: "/group/$id", params: { id: to.group } });
+    else void navigate({ to: "/account/$id", params: { id: to && v.acct(to.id)?.owner === me ? to.id : from.id } });
   };
 
   return (
@@ -80,7 +79,7 @@ function TransferForm({ v, preFrom, preTo }: { v: V; preFrom: string | undefined
         <p className="muted">Send money from your accounts to your groups, your other accounts, or anyone’s spending account by its number.</p>
       </div>
       <div className="two-col">
-        <form className="card form" onSubmit={submit}>
+        <form className="card form" onSubmit={(ev) => void submit(ev)}>
           <label className="field"><span>From</span>
             <select name="from" value={fromId} onChange={(e) => setFromId(e.target.value)}><TargetOptions v={v} list={froms} /></select>
             <small className="bal-hint">{from ? `Balance ${won(v.balance(from.id))}` : ""}</small>
@@ -101,7 +100,7 @@ function TransferForm({ v, preFrom, preTo }: { v: V; preFrom: string | undefined
           <label className="field"><span>Message <span className="muted">(optional)</span></span>
             <input name="memo" maxLength={60} autoComplete="off" value={memo} onChange={(e) => setMemo(e.target.value)} />
           </label>
-          <Verdict why={why} ok={to ? (isRouter(to) ? `The amount will be split by the rules of ${v.label(to.id)}.` : `You can send to ${v.label(to.id)}.`) : null} />
+          <Verdict why={why} ok={to ? (isRouter(to) ? `The amount will be split by the rules of ${v.label(to.id)}.` : `You can send to ${v.label(to.id)}.`) : byNo && no.trim() ? "The account number is checked when you send." : null} />
           {!why && to && isRouter(to) && amt > 0 && <SplitPreview v={v} rt={to} amount={amt} />}
           <button className="btn primary block" disabled={!!why}><Icon name="arrows" /> Transfer</button>
         </form>

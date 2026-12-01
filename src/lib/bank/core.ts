@@ -1,8 +1,15 @@
+import { hashPassword, newSalt } from "./hash";
+
 /* FBD Bank domain model: personal accounts, groups that hold one-way transfer
    (OWT) accounts, and routers. Pure logic only; no browser APIs at module scope. */
 
 export const STORE_KEY = "fbd-bank-demo";
-export const VERSION = 4;
+export const VERSION = 5;
+export const SESSION_MS = 30 * 60 * 1000; // idle time after which a session ends
+export const BLOCK_MS = 24 * 60 * 60 * 1000; // login block after five failures
+export const CONSENT_MS = 72 * 60 * 60 * 1000; // lifetime of a granted consent
+export const DEMO_PASSWORD = "demo1234";
+export const SESSION_ENDED = "Your session has ended after 30 minutes without activity. Log in again.";
 export const DAY = 864e5;
 export const DEPOSIT_LIMIT = 10000000; // per operation
 export const PAGE_SIZE = 30;
@@ -61,19 +68,63 @@ export type Tx = {
   memo?: string | undefined;
   via?: string | undefined;
 };
-export type User = { id: string; name: string; email: string; hue: number; created?: boolean | undefined };
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  hue: number;
+  created?: boolean | undefined;
+  admin?: boolean | undefined;
+  salt?: string | undefined;
+  hash?: string | undefined; // salted hash; the password itself is never stored
+  fails?: number | undefined; // consecutive failed logins
+  blockedUntil?: number | undefined;
+};
+export type LoginAttempt = { ts: number; email: string; ok: boolean; note?: string | undefined };
+export type FlagState = "open" | "review" | "resolved";
+export type FlagOutcome = "confirmed" | "rejected";
+export type FlagStep = { ts: number; by: string; state: FlagState; outcome?: FlagOutcome | undefined; note: string };
+export type Flag = {
+  id: string;
+  tx: string;
+  reporter: string;
+  reason: string;
+  ts: number;
+  state: FlagState;
+  outcome?: FlagOutcome | undefined;
+  history: FlagStep[];
+};
+export type ConsentState = "pending" | "granted" | "denied" | "revoked";
+export type Consent = {
+  id: string;
+  flag: string;
+  subject: string; // the client whose details are requested
+  admin: string;
+  state: ConsentState;
+  ts: number;
+  expiresAt?: number | undefined;
+  about?: string | undefined; // what the flag concerns; filled in for the client being asked
+};
+export type LogEntry = { ts: number; actor: string; text: string; group?: string | undefined };
+export type AccessEntry = { ts: number; admin: string; subject: string; flag: string };
 export type Period = "30" | "90" | "all";
 export type Settings = { collapse: boolean; period: Period; showOut: boolean };
 export type Bank = {
   v: number;
   seq: number;
   me: string | null;
+  lastSeen: number; // time of the session's previous request
   settings: Settings;
   users: User[];
   accounts: Account[];
   groups: Group[];
   routers: Router[];
   tx: Tx[];
+  flags: Flag[];
+  consents: Consent[];
+  log: LogEntry[];
+  access: AccessEntry[];
+  attempts: LoginAttempt[];
 };
 export type Target = Account | Router;
 export const isRouter = (x: Target | null | undefined): x is Router => !!x && "rules" in x;
@@ -170,12 +221,23 @@ export const VIS_KEYS = Object.keys(VIS) as Visibility[];
 
 export const ROLES: Record<Role, string> = { owner: "Owner", payer: "Payer", contributor: "Contributor" };
 
+export const FLAG_LABEL: Record<FlagState, string> = { open: "Open", review: "Under review", resolved: "Resolved" };
+
+// "Minji Park" -> "M**** P***", "minji@example.com" -> "m****@example.com"
+export const maskName = (name: string) =>
+  name.split(" ").map((w) => (w[0] ?? "") + "*".repeat(Math.max(0, w.length - 1))).join(" ");
+export const maskEmail = (email: string) => {
+  const [local = "", domain = ""] = email.split("@");
+  return `${local[0] ?? ""}****@${domain}`;
+};
+
 export const PERSONAS = [
-  { id: "minji", story: "Shares “Our home” with Joon. Her salary goes through a router that feeds the home, her savings and the church fund." },
-  { id: "joon", story: "Minji’s partner and a payer on “Our home”. His router sends ₩800,000 of every paycheck there." },
-  { id: "hana", story: "Treasurer of Seoul Trail Club. Dues are split into Marketing, Materials and Joint exercises." },
-  { id: "jiho", story: "Member of Seoul Trail Club. Pays dues to the club number and sees who contributed most." },
-  { id: "choi", story: "Treasurer of Grace Church. Giving to the building fund is private; members see only their own." },
+  { id: "minji", name: "Minji Park", email: "minji@example.com", hue: 252, story: "Shares “Our home” with Joon. Her salary goes through a router that feeds the home, her savings and the church fund." },
+  { id: "joon", name: "Joon Lee", email: "joon@example.com", hue: 198, story: "Minji’s partner and a payer on “Our home”. His router sends ₩800,000 of every paycheck there." },
+  { id: "hana", name: "Hana Jung", email: "hana@example.com", hue: 330, story: "Treasurer of Seoul Trail Club. Dues are split into Marketing, Materials and Joint exercises." },
+  { id: "jiho", name: "Ji-ho Han", email: "jiho@example.com", hue: 150, story: "Member of Seoul Trail Club. Pays dues to the club number and sees who contributed most." },
+  { id: "choi", name: "Choi Young-ho", email: "choi@example.com", hue: 38, story: "Treasurer of Grace Church. Giving to the building fund is private; members see only their own." },
+  { id: "admin", name: "Ara Shin", email: "admin@example.com", hue: 0, story: "Bank administrator. Investigates flagged transactions; clients’ personal details stay masked without their consent." },
 ];
 
 /* ---------- money movement ---------- */
@@ -265,7 +327,7 @@ export function seed(): Bank {
   };
 
   const s: Bank = {
-    v: VERSION, seq: 0, me: null,
+    v: VERSION, seq: 0, me: null, lastSeen: 0,
     settings: { collapse: false, period: "90", showOut: true },
     users: [
       { id: "minji", name: "Minji Park", email: "minji@example.com", hue: 252 },
@@ -277,9 +339,16 @@ export function seed(): Bank {
       { id: "choi", name: "Choi Young-ho", email: "choi@example.com", hue: 38 },
       { id: "grace", name: "Grace Moon", email: "grace@example.com", hue: 285 },
       { id: "daniel", name: "Daniel Kang", email: "daniel@example.com", hue: 172 },
+      { id: "admin", name: "Ara Shin", email: "admin@example.com", hue: 0, admin: true },
     ],
     accounts: [], groups: [], routers: [], tx: [],
+    flags: [], consents: [], log: [], access: [], attempts: [],
   };
+  // Every example user has the same demo password, stored only as a salted hash.
+  for (const u of s.users) {
+    u.salt = newSalt();
+    u.hash = hashPassword(DEMO_PASSWORD, u.salt);
+  }
 
   const acc = (id: string, type: AccountType, extra: { owner?: string; group?: string; name: string }) =>
     s.accounts.push({ id, type, no: makeNo(type), created: ago(120), ...extra });
@@ -288,7 +357,7 @@ export function seed(): Bank {
   const contributors = (ids: string[]): Member[] => ids.map((user) => ({ user, role: "contributor" }));
   const sp = (u: string) => "sp-" + u;
 
-  for (const u of s.users) acc(sp(u.id), "spending", { owner: u.id, name: "Everyday" });
+  for (const u of s.users) if (!u.admin) acc(sp(u.id), "spending", { owner: u.id, name: "Everyday" });
   acc("sv-minji", "savings", { owner: "minji", name: "Rainy day" });
   acc("sv-joon", "savings", { owner: "joon", name: "Wedding fund" });
 
@@ -432,10 +501,19 @@ export class View {
   myGroups = () => this.s.groups.filter((g) => this.groupRole(this.me, g));
 
   // Why a transfer is not allowed, or '' when it is.
-  transferBlock = (uid: string, from: Account | undefined, to: Target | null | undefined): string => {
+  transferBlock = (uid: string, from: Account | undefined, to: Target | null | undefined, amount = 0): string => {
+    const why = this.flowBlock(uid, from, to);
+    if (why || !from) return why;
+    if (amount > this.balance(from.id)) return `Insufficient balance. ${from.name} has ${won(this.balance(from.id))}.`;
+    return "";
+  };
+
+  // The flow rules alone: what may go where, whatever the amount.
+  private flowBlock = (uid: string, from: Account | undefined, to: Target | null | undefined): string => {
     if (!from || !to) return "Choose both accounts.";
     if (from.id === to.id) return "Choose two different accounts.";
     if (from.owner !== uid) return "You can only send from your own personal accounts.";
+    if (from.closed || (!isRouter(to) && to.closed)) return "This account is closed.";
     if (isRouter(to)) {
       if (to.group) {
         if (!this.groupRole(uid, this.group(to.group))) return "Only members can send to this group number.";
@@ -455,16 +533,71 @@ export class View {
   // Why a payment is not allowed, or '' when it is.
   payBlock = (uid: string, a: Account | undefined, amount = 0): string => {
     if (!a) return "Choose an account.";
+    if (a.closed) return "This account is closed.";
     if (a.type === "savings") return "Payments can’t be made from savings. Transfer to spending first.";
     if (a.type === "owt") {
       if (!this.isPayer(uid, this.group(a.group)))
         return "Only the owner and payers can pay from this group. Ask the owner to make you a payer.";
-      if (amount && this.balance(a.id) - amount < 0)
-        return `Group accounts can’t go below zero. ${a.name} has ${won(this.balance(a.id))}.`;
-      return "";
-    }
-    return a.owner === uid ? "" : "You can only pay from your own accounts.";
+    } else if (a.owner !== uid) return "You can only pay from your own accounts.";
+    if (amount > this.balance(a.id)) return `Insufficient balance. ${a.name} has ${won(this.balance(a.id))}.`;
+    return "";
   };
+
+  // Why an account cannot be closed, or '' when it can.
+  closeBlock = (a: Account): string => {
+    if (this.balance(a.id) !== 0) return "Only an account with a balance of ₩0 can be closed.";
+    const used = (r: Router) => r.rest === a.id || r.rules.some((x) => x.to === a.id);
+    if (a.group) {
+      const rt = this.groupRouter(a.group);
+      if (rt && used(rt)) return "The group number’s rules or remainder point to this account. Change them first.";
+      if (this.groupAccounts(a.group).length <= 1) return "A group needs at least one account.";
+    } else if (this.s.routers.some(used)) return "A router rule or remainder points to this account. Change the router first.";
+    if (this.openFlagOn(a.id)) return "A transaction on this account has an open dispute flag.";
+    return "";
+  };
+
+  /* flags, consent and the administrator's view */
+
+  isAdmin = (uid: string) => !!this.user(uid)?.admin;
+  // The flag to show for a transaction: the unresolved one, else the latest.
+  flagOf = (txId: string) => {
+    const all = this.s.flags.filter((f) => f.tx === txId);
+    return all.find((f) => f.state !== "resolved") ?? all[all.length - 1];
+  };
+  openFlagOn = (accountId: string) =>
+    this.s.flags.some((f) => {
+      if (f.state === "resolved") return false;
+      const t = this.txById(f.tx);
+      return !!t && (t.from === accountId || t.to === accountId);
+    });
+  // Only the owner of a personal account, or the owner of the group, may flag.
+  canFlag = (uid: string, t: Tx | undefined) => {
+    if (!t || !uid) return false;
+    return [t.from, t.to].some((id) => {
+      const x = this.target(id);
+      if (!x) return false;
+      return x.group ? this.group(x.group)?.owner === uid : x.owner === uid;
+    });
+  };
+  consentValid = (adminId: string, flagId: string, subject: string, now = Date.now()) =>
+    this.s.consents.some(
+      (c) => c.admin === adminId && c.flag === flagId && c.subject === subject && c.state === "granted" && !!c.expiresAt && now < c.expiresAt,
+    );
+  // The clients involved in a flag: its reporter and the acting user of the flagged transaction.
+  flagSubjects = (f: Flag) => [...new Set([f.reporter, this.txById(f.tx)?.actor].filter((x): x is string => !!x))];
+  ownerOf = (id: string | undefined) => {
+    const x = this.target(id);
+    return x ? (x.group ? this.group(x.group)?.owner : x.owner) : undefined;
+  };
+  adminSearch = (q: { from?: number | undefined; to?: number | undefined; user?: string | undefined }) =>
+    this.s.tx
+      .filter((t) => (q.from === undefined || t.ts >= q.from) && (q.to === undefined || t.ts <= q.to))
+      .filter((t) => {
+        if (!q.user) return true;
+        const owns = (id: string | undefined) => !!id && this.target(id)?.owner === q.user;
+        return t.actor === q.user || owns(t.from) || owns(t.to);
+      })
+      .sort((a, b) => b.ts - a.ts);
 
   // Why a deposit is not allowed, or '' when it is.
   depositBlock = (uid: string, t: Target | undefined): string => {
@@ -534,9 +667,11 @@ export class View {
 
   // History of a set of accounts. Transfers between two accounts in the set
   // (a group router filling its own subaccounts) are left out.
-  activity = (ids: Set<string>, filter: "all" | "in" | "out") => {
+  activity = (ids: Set<string>, filter: "all" | "in" | "out", period: Period = "all") => {
     const has = (id: string | undefined) => !!id && ids.has(id);
+    const since = period === "all" ? 0 : Date.now() - Number(period) * DAY;
     return this.s.tx
+      .filter((t) => t.ts >= since)
       .filter((t) => (has(t.to) || has(t.from)) && !(has(t.to) && has(t.from)))
       .filter((t) => filter === "all" || (filter === "in" ? has(t.to) : t.type === "payment"))
       .sort((a, b) => b.ts - a.ts);

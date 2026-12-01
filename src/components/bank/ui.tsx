@@ -2,10 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import {
-  PAGE_SIZE, TEMPLATES, TYPES, VIS, fmtDate, fmtMoney, initials, isRouter, won,
-  type Account, type Group, type Router, type Target, type Tx, type View,
+  FLAG_LABEL, PAGE_SIZE, TEMPLATES, TYPES, VIS, fmtDate, fmtMoney, initials, isRouter, won,
+  type Account, type Flag, type Group, type Period, type Router, type Target, type Tx, type View,
 } from "@/lib/bank/core";
-import { toast, useToasts } from "@/lib/bank/store";
+import { toast, useAct, useToasts } from "@/lib/bank/store";
 
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
@@ -32,6 +32,8 @@ const ICONS = {
   reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4 2.5 4H5"/>',
+  shield: '<path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6z"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -192,7 +194,17 @@ export function BackLink({ children, ...to }: { children: ReactNode } & ({ to: "
 
 /* ---------- activity ---------- */
 
-function TxRow({ v, t, inside, hideOthers }: { v: View; t: Tx; inside: Set<string>; hideOthers: boolean }) {
+export function FlagChip({ f }: { f: Flag }) {
+  return (
+    <span className={`role ${f.state === "resolved" ? "" : "invited"}`}>
+      <Icon name="flag" /> {f.state === "resolved" ? `Resolved · ${f.outcome ?? ""}` : `Flagged · ${FLAG_LABEL[f.state]}`}
+    </span>
+  );
+}
+
+type Described = { inc: boolean; title: string; ic: IconName; sub: string[]; by: string };
+
+function describeTx(v: View, t: Tx, inside: Set<string>, hideOthers: boolean): Described {
   const inc = !!t.to && inside.has(t.to);
   const groupSide = (id: string | undefined) => !!(v.acct(id)?.group || v.routerById(id)?.group);
   const sub: string[] = [];
@@ -211,7 +223,7 @@ function TxRow({ v, t, inside, hideOthers }: { v: View; t: Tx; inside: Set<strin
     if (inside.size > 1) sub.push(`from ${v.acct(t.from)?.name ?? ""}`);
   } else if (inc && groupSide(t.to)) {
     // A contribution: named after the member, not their private account.
-    const hidden = hideOthers && t.actor !== v.me;
+    const hidden = !t.actor || (hideOthers && t.actor !== v.me);
     title = hidden ? "A member" : t.actor === v.me ? "You" : (v.user(t.actor)?.name ?? "Someone");
     ic = t.via ? "split" : "arrows";
     sub.push("Contribution");
@@ -237,17 +249,42 @@ function TxRow({ v, t, inside, hideOthers }: { v: View; t: Tx; inside: Set<strin
     if (t.memo) sub.push(t.memo);
     if (t.via) by = "auto · router";
   }
+  return { inc, title, ic, sub, by };
+}
+
+function TxRow({ v, t, d }: { v: View; t: Tx; d: Described }) {
+  const act = useAct();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const flag = v.flagOf(t.id);
+  const mayFlag = v.canFlag(v.me, t) && (!flag || flag.state === "resolved");
   return (
-    <li className="tx">
-      <span className={`tx-ic ${inc ? "in" : "out"}`}><Icon name={ic} /></span>
+    <li className="tx" style={{ flexWrap: "wrap" }}>
+      <span className={`tx-ic ${d.inc ? "in" : "out"}`}><Icon name={d.ic} /></span>
       <div className="tx-main">
-        <div className="tx-title">{title}</div>
+        <div className="tx-title">{d.title}</div>
         <div className="tx-sub">
-          {fmtDate(t.ts)} · {sub.join(" · ")}
-          {by && <> · <span className="actor">{by}</span></>}
+          {fmtDate(t.ts)} · {d.sub.join(" · ")}
+          {d.by && <> · <span className="actor">{d.by}</span></>}
         </div>
+        {flag && <div style={{ marginTop: 4 }}><FlagChip f={flag} /></div>}
       </div>
-      <div className={`tx-amt ${inc ? "in" : "out"}`}>{inc ? "+" : "−"}{won(t.amount).replace("−", "")}</div>
+      <div className={`tx-amt ${d.inc ? "in" : "out"}`}>{d.inc ? "+" : "−"}{won(t.amount).replace("−", "")}</div>
+      {mayFlag && (
+        <button type="button" className="icon-btn" title="Flag as unauthorised" aria-label={`Flag ${d.title} as unauthorised`} onClick={() => setOpen((o) => !o)}>
+          <Icon name="flag" />
+        </button>
+      )}
+      {open && mayFlag && (
+        <form className="rename" style={{ flexBasis: "100%" }}
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            void act("flagTx", [t.id, reason], "Transaction flagged. Follow it under Reports.").then((ok) => { if (ok !== null) { setOpen(false); setReason(""); } });
+          }}>
+          <input autoFocus aria-label="Why is this transaction unauthorised?" placeholder="Why is this transaction unauthorised?" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <button className="btn primary">Flag</button>
+        </form>
+      )}
     </li>
   );
 }
@@ -256,21 +293,31 @@ export function ActivityCard({ v, ids, hideOthers = false, note = "Every entry s
   v: View; ids: Set<string>; hideOthers?: boolean; note?: string;
 }) {
   const [filter, setFilter] = useState<"all" | "in" | "out">("all");
+  const [period, setPeriod] = useState<Period>("all");
+  const [who, setWho] = useState("");
   const [all, setAll] = useState(false);
-  const list = v.activity(ids, filter);
+  const q = who.trim().toLowerCase();
+  const list = v.activity(ids, filter, period)
+    .map((t) => ({ t, d: describeTx(v, t, ids, hideOthers) }))
+    .filter((x) => !q || x.d.title.toLowerCase().includes(q));
   const tab = (f: typeof filter, text: string) => (
     <button type="button" className={filter === f ? "on" : ""} onClick={() => { setFilter(f); setAll(false); }}>{text}</button>
+  );
+  const per = (p: Period, text: string) => (
+    <button type="button" className={period === p ? "on" : ""} onClick={() => { setPeriod(p); setAll(false); }}>{text}</button>
   );
   return (
     <section className="card">
       <div className="side-head"><h3>Activity</h3><span className="muted small">{note}</span></div>
-      <div className="seg mini filters" role="group" aria-label="Show">
-        {tab("all", "All")}{tab("in", "Money in")}{tab("out", "Payments")}
+      <div className="controls filters">
+        <div className="seg mini" role="group" aria-label="Show">{tab("all", "All")}{tab("in", "Money in")}{tab("out", "Payments")}</div>
+        <div className="seg mini" role="group" aria-label="Activity period">{per("30", "30 days")}{per("90", "90 days")}{per("all", "All time")}</div>
+        <input className="search" aria-label="Filter by counterparty" placeholder="Counterparty…" value={who} onChange={(e) => { setWho(e.target.value); setAll(false); }} />
       </div>
       {list.length ? (
         <>
           <ul className="txs">
-            {(all ? list : list.slice(0, PAGE_SIZE)).map((t) => <TxRow key={t.id} v={v} t={t} inside={ids} hideOthers={hideOthers} />)}
+            {(all ? list : list.slice(0, PAGE_SIZE)).map(({ t, d }) => <TxRow key={t.id} v={v} t={t} d={d} />)}
           </ul>
           {!all && list.length > PAGE_SIZE && (
             <button type="button" className="btn block" onClick={() => setAll(true)}>Show all {list.length} transactions</button>
