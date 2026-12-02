@@ -17,283 +17,381 @@ export type Database = {
       bank_accounts: {
         Row: {
           closed: boolean | null
-          created: number | null
+          created: number
           group_id: string | null
           id: string
-          name: string | null
-          number: string | null
+          name: string
+          number: string
           owner: string | null
           pos: number
-          type: string | null
+          type: string
         }
         ComputedFields: never
         Insert: {
           closed?: boolean | null
-          created?: number | null
+          created: number
           group_id?: string | null
           id: string
-          name?: string | null
-          number?: string | null
+          name: string
+          number: string
           owner?: string | null
           pos: number
-          type?: string | null
+          type: string
         }
         Update: {
           closed?: boolean | null
-          created?: number | null
+          created?: number
           group_id?: string | null
           id?: string
-          name?: string | null
-          number?: string | null
+          name?: string
+          number?: string
           owner?: string | null
           pos?: number
-          type?: string | null
+          type?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_accounts_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "bank_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_accounts_owner_fkey"
+            columns: ["owner"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_audit_log: {
         Row: {
-          actor: string | null
+          actor: string
           flag_id: string | null
           group_id: string | null
           id: string
-          kind: string | null
+          kind: string
           pos: number
           subject: string | null
           text: string | null
-          ts: number | null
+          ts: number
         }
         ComputedFields: never
         Insert: {
-          actor?: string | null
+          actor: string
           flag_id?: string | null
           group_id?: string | null
           id: string
-          kind?: string | null
+          kind: string
           pos: number
           subject?: string | null
           text?: string | null
-          ts?: number | null
+          ts: number
         }
         Update: {
-          actor?: string | null
+          actor?: string
           flag_id?: string | null
           group_id?: string | null
           id?: string
-          kind?: string | null
+          kind?: string
           pos?: number
           subject?: string | null
           text?: string | null
-          ts?: number | null
+          ts?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_audit_log_actor_fkey"
+            columns: ["actor"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_consents: {
         Row: {
-          admin_id: string | null
+          admin_id: string
           expires_at: number | null
-          flag_id: string | null
+          flag_id: string
           id: string
           pos: number
           reason: string | null
-          state: string | null
-          subject: string | null
-          ts: number | null
+          state: string
+          subject: string
+          ts: number
         }
         ComputedFields: never
         Insert: {
-          admin_id?: string | null
+          admin_id: string
           expires_at?: number | null
-          flag_id?: string | null
+          flag_id: string
           id: string
           pos: number
           reason?: string | null
-          state?: string | null
-          subject?: string | null
-          ts?: number | null
+          state: string
+          subject: string
+          ts: number
         }
         Update: {
-          admin_id?: string | null
+          admin_id?: string
           expires_at?: number | null
-          flag_id?: string | null
+          flag_id?: string
           id?: string
           pos?: number
           reason?: string | null
-          state?: string | null
-          subject?: string | null
-          ts?: number | null
+          state?: string
+          subject?: string
+          ts?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_consents_admin_id_fkey"
+            columns: ["admin_id"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_consents_flag_id_fkey"
+            columns: ["flag_id"]
+            isOneToOne: false
+            referencedRelation: "bank_flags"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_consents_subject_fkey"
+            columns: ["subject"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_flag_notes: {
         Row: {
-          by_user: string | null
-          flag_id: string | null
+          by_user: string
+          flag_id: string
           id: string
-          note: string | null
+          note: string
           outcome: string | null
           pos: number
-          state: string | null
-          ts: number | null
+          state: string
+          ts: number
         }
         ComputedFields: never
         Insert: {
-          by_user?: string | null
-          flag_id?: string | null
+          by_user: string
+          flag_id: string
           id: string
-          note?: string | null
+          note: string
           outcome?: string | null
           pos: number
-          state?: string | null
-          ts?: number | null
+          state: string
+          ts: number
         }
         Update: {
-          by_user?: string | null
-          flag_id?: string | null
+          by_user?: string
+          flag_id?: string
           id?: string
-          note?: string | null
+          note?: string
           outcome?: string | null
           pos?: number
-          state?: string | null
-          ts?: number | null
+          state?: string
+          ts?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_flag_notes_by_user_fkey"
+            columns: ["by_user"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_flag_notes_flag_id_fkey"
+            columns: ["flag_id"]
+            isOneToOne: false
+            referencedRelation: "bank_flags"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_flags: {
         Row: {
           id: string
           outcome: string | null
           pos: number
-          reason: string | null
-          reporter: string | null
-          state: string | null
-          ts: number | null
-          tx_id: string | null
+          reason: string
+          reporter: string
+          state: string
+          ts: number
+          tx_id: string
         }
         ComputedFields: never
         Insert: {
           id: string
           outcome?: string | null
           pos: number
-          reason?: string | null
-          reporter?: string | null
-          state?: string | null
-          ts?: number | null
-          tx_id?: string | null
+          reason: string
+          reporter: string
+          state: string
+          ts: number
+          tx_id: string
         }
         Update: {
           id?: string
           outcome?: string | null
           pos?: number
-          reason?: string | null
-          reporter?: string | null
-          state?: string | null
-          ts?: number | null
-          tx_id?: string | null
+          reason?: string
+          reporter?: string
+          state?: string
+          ts?: number
+          tx_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_flags_reporter_fkey"
+            columns: ["reporter"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_flags_tx_id_fkey"
+            columns: ["tx_id"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_groups: {
         Row: {
-          created: number | null
+          created: number
           dissolved: number | null
           id: string
-          name: string | null
-          owner: string | null
+          name: string
+          owner: string
           pos: number
-          template: string | null
-          visibility: string | null
+          template: string
+          visibility: string
         }
         ComputedFields: never
         Insert: {
-          created?: number | null
+          created: number
           dissolved?: number | null
           id: string
-          name?: string | null
-          owner?: string | null
+          name: string
+          owner: string
           pos: number
-          template?: string | null
-          visibility?: string | null
+          template: string
+          visibility: string
         }
         Update: {
-          created?: number | null
+          created?: number
           dissolved?: number | null
           id?: string
-          name?: string | null
-          owner?: string | null
+          name?: string
+          owner?: string
           pos?: number
-          template?: string | null
-          visibility?: string | null
+          template?: string
+          visibility?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_groups_owner_fkey"
+            columns: ["owner"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_login_attempts: {
         Row: {
-          email: string | null
+          email: string
           id: string
           note: string | null
-          ok: boolean | null
+          ok: boolean
           pos: number
-          ts: number | null
+          ts: number
         }
         ComputedFields: never
         Insert: {
-          email?: string | null
+          email: string
           id: string
           note?: string | null
-          ok?: boolean | null
+          ok: boolean
           pos: number
-          ts?: number | null
+          ts: number
         }
         Update: {
-          email?: string | null
+          email?: string
           id?: string
           note?: string | null
-          ok?: boolean | null
+          ok?: boolean
           pos?: number
-          ts?: number | null
+          ts?: number
         }
         Relationships: []
       }
       bank_memberships: {
         Row: {
-          group_id: string | null
+          group_id: string
           id: string
           invited: number | null
           joined: number | null
           offer_mode: string | null
           offer_value: number | null
           pos: number
-          role: string | null
+          role: string
           state: string | null
-          user_id: string | null
+          user_id: string
         }
         ComputedFields: never
         Insert: {
-          group_id?: string | null
+          group_id: string
           id: string
           invited?: number | null
           joined?: number | null
           offer_mode?: string | null
           offer_value?: number | null
           pos: number
-          role?: string | null
+          role: string
           state?: string | null
-          user_id?: string | null
+          user_id: string
         }
         Update: {
-          group_id?: string | null
+          group_id?: string
           id?: string
           invited?: number | null
           joined?: number | null
           offer_mode?: string | null
           offer_value?: number | null
           pos?: number
-          role?: string | null
+          role?: string
           state?: string | null
-          user_id?: string | null
+          user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_memberships_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "bank_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_memberships_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_roles: {
         Row: {
@@ -309,100 +407,153 @@ export type Database = {
           role?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_router_rules: {
         Row: {
           id: string
-          mode: string | null
+          mode: string
           pos: number
-          router_id: string | null
-          target: string | null
-          value: number | null
+          router_id: string
+          target: string
+          value: number
         }
         ComputedFields: never
         Insert: {
           id: string
-          mode?: string | null
+          mode: string
           pos: number
-          router_id?: string | null
-          target?: string | null
-          value?: number | null
+          router_id: string
+          target: string
+          value: number
         }
         Update: {
           id?: string
-          mode?: string | null
+          mode?: string
           pos?: number
-          router_id?: string | null
-          target?: string | null
-          value?: number | null
+          router_id?: string
+          target?: string
+          value?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_router_rules_router_id_fkey"
+            columns: ["router_id"]
+            isOneToOne: false
+            referencedRelation: "bank_routers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_router_versions: {
         Row: {
           id: string
-          n: number | null
+          n: number
           pos: number
-          rest_id: string | null
-          router_id: string | null
-          rules: string | null
-          scope: string | null
-          ts: number | null
+          rest_id: string
+          router_id: string
+          rules: string
+          scope: string
+          ts: number
         }
         ComputedFields: never
         Insert: {
           id: string
-          n?: number | null
+          n: number
           pos: number
-          rest_id?: string | null
-          router_id?: string | null
-          rules?: string | null
-          scope?: string | null
-          ts?: number | null
+          rest_id: string
+          router_id: string
+          rules: string
+          scope: string
+          ts: number
         }
         Update: {
           id?: string
-          n?: number | null
+          n?: number
           pos?: number
-          rest_id?: string | null
-          router_id?: string | null
-          rules?: string | null
-          scope?: string | null
-          ts?: number | null
+          rest_id?: string
+          router_id?: string
+          rules?: string
+          scope?: string
+          ts?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_router_versions_rest_id_fkey"
+            columns: ["rest_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_router_versions_router_id_fkey"
+            columns: ["router_id"]
+            isOneToOne: false
+            referencedRelation: "bank_routers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_routers: {
         Row: {
           group_id: string | null
           id: string
-          number: string | null
+          number: string
           owner: string | null
           pos: number
-          rest_id: string | null
+          rest_id: string
           scope: string | null
         }
         ComputedFields: never
         Insert: {
           group_id?: string | null
           id: string
-          number?: string | null
+          number: string
           owner?: string | null
           pos: number
-          rest_id?: string | null
+          rest_id: string
           scope?: string | null
         }
         Update: {
           group_id?: string | null
           id?: string
-          number?: string | null
+          number?: string
           owner?: string | null
           pos?: number
-          rest_id?: string | null
+          rest_id?: string
           scope?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_routers_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "bank_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_routers_owner_fkey"
+            columns: ["owner"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_routers_rest_id_fkey"
+            columns: ["rest_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_sessions: {
         Row: {
@@ -424,7 +575,15 @@ export type Database = {
           token_hash?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_sessions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_state: {
         Row: {
@@ -450,8 +609,8 @@ export type Database = {
       }
       bank_transactions: {
         Row: {
-          actor: string | null
-          amount: number | null
+          actor: string
+          amount: number
           category: string | null
           from_id: string | null
           id: string
@@ -463,14 +622,14 @@ export type Database = {
           router_version: number | null
           salary: boolean | null
           to_id: string | null
-          ts: number | null
-          type: string | null
+          ts: number
+          type: string
           via: string | null
         }
         ComputedFields: never
         Insert: {
-          actor?: string | null
-          amount?: number | null
+          actor: string
+          amount: number
           category?: string | null
           from_id?: string | null
           id: string
@@ -482,13 +641,13 @@ export type Database = {
           router_version?: number | null
           salary?: boolean | null
           to_id?: string | null
-          ts?: number | null
-          type?: string | null
+          ts: number
+          type: string
           via?: string | null
         }
         Update: {
-          actor?: string | null
-          amount?: number | null
+          actor?: string
+          amount?: number
           category?: string | null
           from_id?: string | null
           id?: string
@@ -500,22 +659,37 @@ export type Database = {
           router_version?: number | null
           salary?: boolean | null
           to_id?: string | null
-          ts?: number | null
-          type?: string | null
+          ts?: number
+          type?: string
           via?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "bank_transactions_actor_fkey"
+            columns: ["actor"]
+            isOneToOne: false
+            referencedRelation: "bank_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_via_fkey"
+            columns: ["via"]
+            isOneToOne: false
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bank_users: {
         Row: {
           blocked_until: number | null
           created: boolean | null
-          email: string | null
+          email: string
           fails: number | null
           hash: string | null
-          hue: number | null
+          hue: number
           id: string
-          name: string | null
+          name: string
           pos: number
           salt: string | null
         }
@@ -523,24 +697,24 @@ export type Database = {
         Insert: {
           blocked_until?: number | null
           created?: boolean | null
-          email?: string | null
+          email: string
           fails?: number | null
           hash?: string | null
-          hue?: number | null
+          hue: number
           id: string
-          name?: string | null
+          name: string
           pos: number
           salt?: string | null
         }
         Update: {
           blocked_until?: number | null
           created?: boolean | null
-          email?: string | null
+          email?: string
           fails?: number | null
           hash?: string | null
-          hue?: number | null
+          hue?: number
           id?: string
-          name?: string | null
+          name?: string
           pos?: number
           salt?: string | null
         }

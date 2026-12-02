@@ -29,6 +29,13 @@
       "when": 1796177860314,
       "tag": "0003_functions_service_role_only",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796178956268,
+      "tag": "0004_harden_bank_tables",
+      "breakpoints": true
     }
   ]
 }
