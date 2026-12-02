@@ -1,10 +1,10 @@
 # Functional Requirement Specification
 
-FBD Bank, interim baseline, October 14, 2026.
+FBD Bank, final baseline, December 2, 2026. Changes since the interim baseline answer the instructor's review of the interim report and are listed in Section IV-A of the final report.
 
-This document specifies the functional requirements FR-01 to FR-13 of the system described in the revised proposal ([FBD_Interim.md](FBD_Interim.md)). Each requirement corresponds to exactly one use case with the same number and name; the use cases are described step by step in the [use case model](use-case-model/README.md). Non-functional requirements (NFR-01 to NFR-10) and domain requirements (DR-01 to DR-07) are specified in Section IV of the revised proposal and are referred to here, not repeated.
+This document specifies the functional requirements FR-01 to FR-13 of the system described in the final report ([FBD_Final.md](FBD_Final.md)). Each requirement corresponds to exactly one use case with the same number and name; the use cases are described step by step in the [use case model](use-case-model/README.md). Non-functional requirements (NFR-01 to NFR-10) and domain requirements (DR-01 to DR-07) are specified in Section IV of the final report and are referred to here, not repeated.
 
-**Status:** draft for team review.
+**Status:** baseline for implementation. [[TBD: team review recorded in Section 5]]
 
 ---
 
@@ -16,7 +16,7 @@ This document specifies the functional requirements FR-01 to FR-13 of the system
   - **Should:** planned for Sprint 4. Dropped only if time runs out, which would be recorded as a deviation from G1.
 - **Acceptance criteria** are numbered AC-xx.n, where xx is the FR number. Each criterion is written so that it can be checked by a test or a demonstration, and becomes at least one test case in the requirements traceability matrix (G3).
 - **Example amounts** in the criteria are in Korean won and use the demo's example users where helpful: Minji, Joon, Hana (Seoul Trail Club treasurer), Ji-ho (club contributor), Choi (Grace Church treasurer).
-- **Table II** refers to the table of building blocks in Section IV-A of the revised proposal. It defines which account types money can come in to and go out of.
+- **Table II** refers to the table of building blocks in Section IV of the final report. It defines which account types money can come in to and go out of.
 
 ## 2. Common rules
 
@@ -29,7 +29,9 @@ These rules apply to every functional requirement and are not repeated in each o
 | CR-03 | Every change of data is recorded with the acting user and a timestamp. |
 | CR-04 | An operation that fails validation, or fails part-way, changes nothing: no transaction, balance, membership or setting is partly saved (DR-02). |
 | CR-05 | Money amounts are whole won, stored as signed 64-bit integers (DR-03). An amount must be greater than zero. |
-| CR-06 | Rules that depend on time (login blocks, session expiry, consent expiry) are evaluated by comparing stored timestamps with the current time when a request arrives. No scheduled job is used. |
+| CR-06 | Rules that depend on time (login blocks, session expiry, consent expiry, unanswered consent requests) are evaluated by comparing stored timestamps with the current time when a request arrives. No scheduled job is used. |
+| CR-07 | Requests that change the same account, router, membership or consent are applied one after another. The first to commit wins, and every check of a later request is made against the state after that commit (C-1). |
+| CR-08 | Amounts have no business upper limit. Any whole number of won above zero that fits a signed 64-bit integer is accepted (decision of October 28, 2026). |
 
 CR-02 is verified by sending requests directly to the server, bypassing the user interface, as required by AC-05.3, AC-06.8, AC-07.11, AC-09.4, AC-10.7 and AC-13.6. Every such request that the actor is not allowed to make must be rejected and change nothing.
 
@@ -51,7 +53,7 @@ CR-02 is verified by sending requests directly to the server, bypassing the user
 | FR-12 | Investigate Transactions | UC-12 | Should | P6, P7 | — | — |
 | FR-13 | Manage Data-Access Consent | UC-13 | Should | P7 | — | — |
 
-Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly one FR. The supporting use cases INC-01 to INC-03 have no FR of their own: INC-01 is specified in FR-07, FR-08 and FR-09; INC-02 in FR-05, FR-07 and FR-08; INC-03 in FR-10. Demo screen numbers refer to the [UI review](../ui-review/README.md).
+Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly one FR. The supporting use cases INC-01 to INC-03 have no FR of their own: INC-01 is specified in FR-07, FR-08 and FR-09; EXT-01 in FR-05, FR-07 and FR-08; INC-03 in FR-10. Demo screen numbers refer to the [UI review](../ui-review/README.md).
 
 ---
 
@@ -95,6 +97,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-02.6** A successful login resets the count: four failures, one success and four more failures do not cause a block.
 - **AC-02.7** A request 29 minutes after the previous one is accepted. A request more than 30 minutes after the previous one is rejected and asks the client to log in again.
 - **AC-02.8** After log-out, the old session no longer authorises any request.
+- **AC-02.9** When a block has ended, the count of failed attempts starts again from zero at the next attempt: after a block ends, four failures do not cause a new block (1-3).
 
 ### FR-03 Manage Personal Accounts
 
@@ -132,8 +135,6 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
   - a pending invitation to Joon as payer;
   - visibility *members*;
   - a rule "30 % → the new account" at the top of the client's router.
-- **AC-04.8** Each partner of a Couple group who has no router rule to the shared account is offered one on the group’s page: a percentage or a fixed amount of every income. Accepting adds it at the top of their own router, creating the router if they have none.
-- **AC-04.10** The Couple partner's invitation shows the offered rule (the share chosen when the group was created). Accepting the invitation has an option "also add this rule to my router", applied in the same operation: if the rule cannot be added, the invitation stays unanswered.
 - **AC-04.2** Couple for a client without a router also creates a router whose remainder is the client's spending account. If the client has no spending account, the group is still created, without a rule, and the client is told so.
 - **AC-04.3** **Club** with budgets Marketing 20 %, Materials 30 % and Joint exercises 50 % creates:
   - three OWT accounts;
@@ -143,6 +144,9 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-04.5** **Church** creates one OWT account with visibility *private*. **Custom** creates one OWT account with the visibility the client chose.
 - **AC-04.6** Changing a proposed value before confirming (for example, setting a Club's visibility to *private*) is reflected in the created group.
 - **AC-04.7** After creation, every part of the group can be changed with FR-05 and FR-06. A group's template has no effect on any later behaviour.
+- **AC-04.8** A Couple share of 0 % or 101 % is rejected; 1 % and 100 % are accepted (5-3).
+- **AC-04.9** A partner e-mail address that no user has, or the client's own address, is rejected and nothing is created (5-4).
+- **AC-04.10** The Couple invitation carries the offered rule. The partner's rule is created in the partner's own router only if the partner accepts it together with the invitation (R-1, FR-06). If the rule cannot be added, for example because the partner's router already has ten rules, the invitation stays unanswered.
 
 ### FR-05 Manage Router
 
@@ -150,13 +154,12 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-05 · **Priority** Must |
 | **Actor** | Client (personal router); Group owner (group router) |
-| **Requirement** | The system shall let a client create and edit one personal router, and a group owner one router for the group. A router has a unique number, an ordered list of rules and a remainder account; each rule sends a percentage of the received amount, or a fixed amount, to a target account, taking at most what is left after the rules above it (rules can be reordered). Rules in a personal router shall target only the client's personal accounts and OWT accounts of groups the client is an active member of. Rules in a group router shall target only that group's OWT accounts. The remainder account of a personal router shall be one of the client's personal accounts, and that of a group router one of the group's OWT accounts. The system shall preview how a given amount would be split, and apply saved changes from the next amount the router receives. |
+| **Requirement** | The system shall let a client create and edit one personal router, and a group owner one router for the group. A router has a unique number, an ordered list of rules and a remainder account; each rule sends a percentage of the received amount, or a fixed amount, to a target account. Rules in a personal router shall target only the client's personal accounts and OWT accounts of groups the client is an active member of. Rules in a group router shall target only that group's OWT accounts. The remainder account of a personal router shall be one of the client's personal accounts, and that of a group router one of the group's OWT accounts. The system shall preview how a given amount would be split, and apply saved changes from the next amount the router receives. |
 | **Inputs** | Rules (target, mode, value), order, remainder account; preview amount |
 | **Outputs** | Saved router; split preview; list of recently received amounts with the transfers each caused |
 | **Business rules** | DR-05, Table II |
 
 **Acceptance criteria**
-- **AC-05.9** The order of the rules can be changed by dragging a rule or with its up and down controls. For ₩300,000, a fixed rule of ₩50,000 followed by a 10 % rule sends ₩50,000 and ₩30,000; ₩220,000 remains. A router holds at most 10 rules: saving a router with more than 10 rules is rejected.
 - **AC-05.1** With the rules 30 % → Our home and ₩200,000 → Rainy day, and remainder Everyday, the preview for ₩3,400,000 shows:
   - Our home ₩1,020,000;
   - Rainy day ₩200,000;
@@ -168,9 +171,11 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-05.6** A member who is not the owner can view the group router but not change it.
 - **AC-05.7** Amounts received before a change keep their original split. The next amount uses the new rules.
 - **AC-05.8** A rule whose target account is closed, or belongs to a group the client is no longer an active member of, is shown as inactive. When an amount arrives, the rule takes nothing and its share goes to the following rules and the remainder account; nothing is sent to the group (DR-05).
-- **AC-05.10** Saving a router creates a new rule version with a timestamp. Every split transaction records the version it applied. Past versions are shown read-only on the router page.
-- **AC-05.11** A personal router has a scope: *every incoming amount* (the default) or *salary only*. A deposit has a "This is my salary" checkbox. With *salary only*, any amount that is not a salary deposit goes entirely to the remainder account.
-- **AC-05.12** A rule in a personal router may target the group router of a group the owner actively belongs to. The share is split again by that group router in the same operation. The second-level splits keep the original sender as actor and the first split as their cause. Splitting never goes deeper than two levels. The rule is inactive while the owner is not an active member.
+- **AC-05.9** A router has at most ten rules. A percentage is a whole number from 1 to 100 and a fixed amount at least ₩1. A router cannot be deleted; its rules can (1-6).
+- **AC-05.10** Saving a router creates a new version. Each router split records the version it applied, so earlier splits can be explained after a change (R-2).
+- **AC-05.11** A router whose scope is *salary only* applies its rules only to deposits marked as salary. Any other incoming amount goes wholly to the remainder account (R-4).
+- **AC-05.12** A rule in a personal router may target the group router of a group the client is an active member of. The amount is then split again by the group router in the same transaction, with the client as actor; a group router can target only its own group's accounts, so splitting never goes deeper than two levels (R-8).
+- **AC-05.13** The order of the rules can be changed by dragging a rule or with its up and down controls. For ₩300,000, a fixed rule of ₩50,000 followed by a 10 % rule sends ₩50,000 and ₩30,000, and ₩220,000 remains; in the opposite order the 10 % rule still takes ₩30,000.
 
 ### FR-06 Manage Group
 
@@ -196,6 +201,8 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-06.10** Every change appears in the group's change log with the acting user and time.
 - **AC-06.11** Renaming a group account changes its name and leaves its number and history unchanged.
 - **AC-06.12** After Joon leaves the group, or is removed from it, the rule "₩800,000 → Our home" in his router is inactive, and his next income sends nothing to the group (AC-05.8).
+- **AC-06.13** A member's state is one of invited, active, declined, left or removed. A user who declined, left or was removed can be invited again (2-5).
+- **AC-06.14** The owner can dissolve a group only when every group account holds ₩0. The accounts are closed, the history is kept, and the group is no longer shown (1-1).
 
 ### FR-07 Transfer Funds
 
@@ -206,12 +213,12 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 | **Requirement** | The system shall let a client transfer an amount from one of their own open personal accounts to another open account or router, identified by its number or chosen from a list, as far as the flow rules of Table II allow. It shall reject a transfer larger than the balance of the source account (DR-01). It shall debit and credit both accounts in one atomic transaction and record the acting user, both accounts, the amount, the message and the time. If the destination is a router, it shall split the amount by the router's rules in the same transaction (DR-05). |
 | **Inputs** | Source account, destination (account or router number), amount, message (optional) |
 | **Outputs** | Recorded transfer, and any router splits; or an error naming the reason |
-| **Business rules** | Table II, DR-01 to DR-06, INC-01, INC-02 |
+| **Business rules** | Table II, DR-01 to DR-06, INC-01, EXT-01 |
 
 **Acceptance criteria**
 - **AC-07.1** A transfer of ₩50,000 from Minji's spending account to Ji-ho's spending account, entered by account number, lowers Minji's balance and raises Ji-ho's by ₩50,000 in one transaction, with Minji recorded as the actor.
 - **AC-07.2** From spending to the client's own savings is allowed. From spending to another user's savings is rejected.
-- **AC-07.3** From savings to the client's own spending or savings account is allowed. From savings to another user's account, to any group account, and to any router (the client's own router and group numbers included) are rejected.
+- **AC-07.3** From savings to the client's own spending is allowed. From savings to another user's spending account, to any group account or group router, and to any router including the client's own, are rejected, so a router cannot be used to move savings into a group (2-1).
 - **AC-07.4** To a group account or group number, only active members of that group may transfer. A transfer by a non-member, or by a user whose invitation is still pending, is rejected.
 - **AC-07.5** A transfer of ₩30,000 to a club number with the rules 20 % and 30 %, and a remainder account, results in:
   - transfers of ₩6,000, ₩9,000 and ₩15,000 to the three accounts;
@@ -230,16 +237,16 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-08 · **Priority** Must |
 | **Actor** | Client |
-| **Requirement** | The system shall let a client add fictitious funds to one of their own spending accounts, or to their own router. Any positive amount in whole won is accepted; there is no upper limit. It shall record the sender's name, a message and the acting user. A deposit to a router shall be split by its rules in the same transaction. |
+| **Requirement** | The system shall let a client add fictitious funds to one of their own spending accounts, or to their own personal router. There is no business upper limit (CR-08). It shall record the sender's name, a message, whether the deposit is a salary, and the acting user. A deposit to a router shall be split by its rules in the same transaction. |
 | **Inputs** | Target (own spending account or own router), sender's name, message, amount |
 | **Outputs** | Recorded deposit, and any router splits; or an error naming the reason |
-| **Business rules** | Table II, DR-02 to DR-05, INC-01, INC-02 |
+| **Business rules** | Table II, DR-02 to DR-05, INC-01, EXT-01 |
 
 **Acceptance criteria**
 - **AC-08.1** A deposit of ₩1,000,000 to the client's spending account raises its balance by ₩1,000,000 and records the sender's name and the client as actor.
 - **AC-08.2** A deposit of ₩3,400,000 to Minji's router, with the rules of AC-05.1, records the deposit and three transfers (₩1,020,000, ₩200,000 and ₩2,180,000) in one transaction. Each transfer has Minji as actor and the deposit as cause.
-- **AC-08.3** Deposits to a savings account, a group account, or another user's account or router are rejected.
-- **AC-08.4** There is no deposit limit: any positive whole amount is accepted, however large.
+- **AC-08.3** Deposits to a savings account, a group account, a group router, or another user's account or router are rejected (2-2).
+- **AC-08.4** A deposit of ₩10,000,000,000 is accepted (CR-08).
 - **AC-08.5** An amount of 0 or below is rejected.
 
 ### FR-09 Make Payment or Withdrawal
@@ -248,7 +255,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-09 · **Priority** Must |
 | **Actor** | Client; Group owner or Member with the payer role |
-| **Requirement** | The system shall let a client pay an external payee, identified by name and an optional reference, from one of their own spending accounts. It shall let the owner or a payer of a group pay from that group's OWT accounts. It shall record the payment on the sender's side only, with payee, reference, amount, acting user and time. It shall reject a payment from a savings account, and a payment larger than the balance of its source account, personal or OWT (DR-01). A withdrawal is a payment to the acting user. |
+| **Requirement** | The system shall let a client pay an external payee, identified by name and an optional reference, from one of their own spending accounts. It shall let the owner or a payer of a group pay from that group's OWT accounts. It shall record the payment on the sender's side only, with payee, reference, amount, acting user and time. It shall reject a payment from a savings account, and a payment larger than the balance of its source account, personal or OWT (DR-01). A payment from a group account shall carry a category. A withdrawal is a payment to the acting user and is possible only from the client's own spending account (2-9). |
 | **Inputs** | Source account, payee, reference (optional), amount; or withdrawal and amount |
 | **Outputs** | Recorded payment; or an error naming the reason |
 | **Business rules** | Table II, DR-01 to DR-04, DR-06, INC-01 |
@@ -259,10 +266,10 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-09.3** A payment from a savings account is rejected.
 - **AC-09.4** Hana (owner) and a payer can pay from a group account. Ji-ho (contributor) cannot; the server rejects his request.
 - **AC-09.5** With a group account balance of ₩50,000, a payment of ₩50,000 succeeds and leaves ₩0. A payment of ₩50,001 is rejected and nothing is recorded.
-- **AC-09.6** A withdrawal of ₩100,000 is recorded as a payment with the acting user as payee and the reference "cash withdrawal". Cash can be withdrawn only from the user's own spending account: withdrawals from savings, group accounts and other users' accounts are rejected.
-- **AC-09.8** A payment from a group account requires a category, one of: rent_and_utilities, food, equipment, events, transport, donation, other. Without one, or with any other value, the payment is rejected and nothing is recorded. The category is stored with the payment.
+- **AC-09.6** A withdrawal of ₩100,000 is recorded as a payment with the acting user as payee and the reference "cash withdrawal".
 - **AC-09.7** A payment without a payee, or with an amount of 0 or below, is rejected.
 - **AC-09.8** Twenty payments of ₩1,000 each, sent at the same time by Hana and a payer from a group account with a balance of ₩10,000: exactly ten succeed, the balance ends at ₩0 and is never below ₩0, and the ten rejected payments leave no record (DR-01).
+- **AC-09.9** A payment from a group account without a category is rejected. A withdrawal from a group account is rejected (2-9).
 
 ### FR-10 View History and Contributions
 
@@ -278,32 +285,32 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 **Acceptance criteria**
 - **AC-10.1** The list contains every transaction of the account, newest first, each with date, amount, counterparty and acting user.
 - **AC-10.2** A transfer caused by a router shows the incoming amount that caused it. Dues paid to a club number appear under the member who paid them, not the router owner.
-- **AC-10.3** Filtering by a period, by type (all, money in, money out) or by counterparty returns exactly the matching entries. Every entry falls into exactly one of *money in* or *money out*, so that in + out = all. A router split counts as money in for the receiving account and money out for the router.
+- **AC-10.3** Filtering by a period, by direction (all, money in, money out; money out includes outgoing transfers and payments) or by counterparty returns exactly the matching entries (1-7). Every entry falls into exactly one of *money in* or *money out*, so in + out = all; a router split is money in for the receiving account and money out for the router.
 - **AC-10.4** Visibility *members*: every member sees every member's contributions with names.
 - **AC-10.5** Visibility *private*:
-  - a contributor sees their own contributions with their name, and other members' contributions as "a member" with amount and date;
+  - a contributor sees their own contributions with their name, and other members' contributions as "a member" with amount and date; for these entries the acting user and the counterparty are both shown as "a member", so no account name reveals the giver (V-1);
   - in the contributions graph and table, the other members are shown only as one total;
   - the owner and payers see every contribution with names.
 - **AC-10.6** The contributions table lists members by total, largest first. When two members have the same total, the one whose first contribution is earlier is listed first.
 - **AC-10.7** No page or server endpoint returns a group's name, balance, transactions or contributions to a visitor, to a registered user who is not a member, or to an invited user who has not accepted. The only exception is the invitation itself (AC-06.2).
 - **AC-10.8** A user without access to an account or group gets the same "not found" response whether or not it exists.
 - **AC-10.9** Viewing changes no data.
+- **AC-10.10** In the contributions table, members who left or were removed keep their past contributions and are marked as former members (1-9).
 
 ### FR-11 Flag Unauthorised Transaction
 
 | | |
 |---|---|
 | **Use case** | UC-11 · **Priority** Should |
-| **Actor** | Client (owner of the account, or owner of the group) |
-| **Requirement** | The system shall let the owner of a personal account, or the owner of a group, flag a transaction on that account or on the group's accounts as unauthorised, with a reason. The flag starts in state *Open*. The reporter shall be able to follow its state and the administrator's notes until it is *Resolved*, as confirmed or rejected. |
+| **Actor** | Client (owner of the account, or active member of the group) |
+| **Requirement** | The system shall let the owner of a personal account, or any active member of a group, flag a transaction on that account or on the group's accounts as unauthorised, with a reason (V-3). The reporter is shown to administrators but not to the group owner. The flag starts in state *Open*. The reporter shall be able to follow its state and the administrator's notes until it is *Resolved*, as confirmed or rejected. |
 | **Inputs** | Transaction, reason |
 | **Outputs** | Flag with state, reporter and time; status view |
 | **Business rules** | DR-04, CR-03 |
 
 **Acceptance criteria**
-- **AC-11.1** The owner of a personal account, or any active member of a group for a transaction on the group's accounts, can flag a transaction with a non-empty reason. The flag is stored as *Open* with reporter and time.
-- **AC-11.7** Nobody but the reporter and the administrator is sent who raised a flag or its reason. The group's owner and the other members see only that the transaction is flagged, and the flag's state.
-- **AC-11.2** Members who are not the group owner, and users without access, cannot flag. The server rejects such requests.
+- **AC-11.1** The account owner can flag a transaction with a non-empty reason. The flag is stored as *Open* with reporter and time.
+- **AC-11.2** A contributor can flag a payment from the group's account. A user without access to the account cannot flag; the server answers "not found". The group owner does not see who flagged (V-3).
 - **AC-11.3** A second flag on a transaction that already has an open flag is rejected, and the existing flag is shown.
 - **AC-11.4** The reporter sees every change of state and every administrator note.
 - **AC-11.5** Flagging does not change the transaction or any balance (DR-04).
@@ -315,7 +322,7 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 |---|---|
 | **Use case** | UC-12 · **Priority** Should |
 | **Actor** | Administrator |
-| **Requirement** | The system shall let an administrator search transactions by time range or by user, with clients' personal details masked. It shall list open flags and let the administrator move a flag from *Open* to *Under Review* to *Resolved* (confirmed or rejected), with a note at each step. |
+| **Requirement** | The system shall let an administrator search transactions by time range, user identifier, account number and amount range, with clients' personal details masked; searching by name or e-mail address is not offered (1-5, Q-3). It shall let an administrator open a flag, as its reporter (M-1). It shall list open flags and let the administrator move a flag from *Open* to *Under Review* to *Resolved* (confirmed or rejected), with a note at each step. |
 | **Inputs** | Time range or user; flag; new state; note |
 | **Outputs** | Search results with masked personal details; updated flag |
 | **Business rules** | NFR-09, CR-02, CR-03 |
@@ -326,7 +333,8 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-12.3** Names and e-mail addresses in the results are masked, for example "M\*\*\*\* P\*\*\*" and "m\*\*\*\*@example.com".
 - **AC-12.4** Only the transitions Open → Under Review → Resolved (confirmed or rejected) are possible. Each requires a note. Any other transition is rejected.
 - **AC-12.5** Each change is recorded with the administrator and time, and is visible to the reporter (AC-11.4).
-- **AC-12.6** An administrator can open a flag on any transaction from the search, with a non-empty reason, and is then recorded as its reporter.
+- **AC-12.6** Resolving a flag records the outcome only. It moves no money; corrections, compensation and freezing are out of scope (M-2). Administrator accounts are created by seeding and cannot be created by registration (1-2).
+- **AC-12.7** An administrator can open a flag on any transaction from the search, with a non-empty reason, and is then recorded as its reporter (M-1).
 
 ### FR-13 Manage Data-Access Consent
 
@@ -347,24 +355,9 @@ Each FR maps to exactly one use case and each use case UC-01 to UC-13 to exactly
 - **AC-13.5** Every display of unmasked details is logged with the administrator, the client, the flag and the time.
 - **AC-13.6** Without a valid consent, no server endpoint returns unmasked personal details, including endpoints the user interface does not use.
 - **AC-13.7** When Hana flags a payment that a payer made from the club's account, consent to see the payer's details is requested from the payer, not from Hana. A consent given by Hana never unmasks another member's details.
-- **AC-13.8** A consent request requires a non-empty reason, which the client sees. It is allowed only while the flag is under review, and only from the flag's reporter or the user who made the flagged transaction.
+- **AC-13.8** Consent can be requested only for a flag *Under Review*, only from its reporter or the acting user of the flagged transaction, and only with a reason. A second request while one is pending is rejected. A request not answered within 7 days counts as denied (M-3, 5-7). When the administrator is the reporter, consent can be asked only from the user who made the transaction.
 
 ---
-
-## 4a. Final requirements (1 Dec 2026)
-
-These replace any earlier wording they conflict with.
-
-1. **Deposits** have no limit; any positive whole amount is accepted (AC-08.4).
-2. **Savings** may send only to the owner's own spending or savings accounts, never to any router (AC-07.3).
-3. **Cash withdrawal** only from the user's own spending account (AC-09.6).
-4. **Flags:** any active member of a group may flag a transaction on the group's accounts; the owner must not see who flagged (AC-11.1, AC-11.7).
-5. **Payments from a group account** require a category (AC-09.8).
-6. **Dissolving a group:** the owner can dissolve a group when every group account holds ₩0 and none has an open flag. The accounts close, pending invitations end, nobody can use the group any more, and its history stays.
-7. **Membership states:** invited, active, declined, left, removed. A declined, left or removed user stays on record with that state and can be invited again.
-8. **Consent:** a request not answered within 7 days counts as denied. This is decided when the request is read, by comparing stored times; no scheduled job is involved.
-9. **Storage:** one table per collection (users, accounts, groups, memberships, routers, router_rules, transactions, flags, flag_notes, consents, audit_log, login_attempts), plus the sessions and roles tables and a one-row version table. A save writes only the changed rows and raises the version in one transaction, and is refused when another save got in first.
-10. **Tests:** 20 simultaneous ₩1,000 transfers from ₩10,000 give exactly 10 successes and ₩0; requests naming another user's account as the source are rejected.
 
 ## 5. Review
 

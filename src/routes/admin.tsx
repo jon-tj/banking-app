@@ -23,7 +23,7 @@ const side = (v: View, id: string | undefined) => {
   return `${x.no}${g ? ` · group ${g.name}` : x.owner ? ` · ${v.user(x.owner)?.name ?? ""}` : ""}`;
 };
 
-// A row of the search, with the administrator's own way to open a flag on it (FR-12).
+// A row of the search, with the administrator's own way to open a flag on it (AC-12.7).
 function TxLine({ v, t }: { v: View; t: Tx }) {
   const act = useAct();
   const [open, setOpen] = useState(false);

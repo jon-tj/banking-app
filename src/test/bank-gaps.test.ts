@@ -272,7 +272,7 @@ describe("AC-13.8 a consent request needs a reason, a flag under review, and the
   });
 });
 
-describe("FR-12 an administrator can open a flag on any transaction", () => {
+describe("AC-12.7 an administrator can open a flag on any transaction", () => {
   it("records the administrator as reporter, through the same request a browser sends", async () => {
     const s = seed();
     const t = s.tx.find((x) => x.type === "payment" && x.from === "sp-minji")!; // a personal payment the administrator has no part in

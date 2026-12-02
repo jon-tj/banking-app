@@ -652,7 +652,7 @@ export class View {
       return !!t && (t.from === accountId || t.to === accountId);
     });
   // The owner of a personal account, or any active member of the group, may flag.
-  // An administrator may open a flag on any transaction (FR-12).
+  // An administrator may open a flag on any transaction (AC-12.7).
   canFlag = (uid: string, t: Tx | undefined) => {
     if (!t || !uid) return false;
     if (this.isAdmin(uid)) return true;
