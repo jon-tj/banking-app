@@ -258,7 +258,8 @@ export const PERSONAS = [
   { id: "minji", name: "Minji Park", email: "minji@example.com", hue: 252, story: "Shares “Our home” with Joon. Her salary goes through a router that feeds the home, her savings and the church fund." },
   { id: "joon", name: "Joon Lee", email: "joon@example.com", hue: 198, story: "Minji’s partner and a payer on “Our home”. His router sends ₩800,000 of every paycheck there." },
   { id: "hana", name: "Hana Jung", email: "hana@example.com", hue: 330, story: "Treasurer of Seoul Trail Club. Dues are split into Marketing, Materials and Joint exercises." },
-  { id: "jiho", name: "Ji-ho Han", email: "jiho@example.com", hue: 150, story: "Member of Seoul Trail Club. Pays dues to the club number and sees who contributed most." },
+  { id: "jiho", name: "Ji-ho Han", email: "jiho@example.com", hue: 150, story: "Member of Seoul Trail Club. His router sends ₩30,000 of every salary to the club number. He flagged one of the club’s payments." },
+  { id: "seoyeon", name: "Seo-yeon Oh", email: "seoyeon@example.com", hue: 18, story: "Payer of Seoul Trail Club. Her gear purchase was flagged, and the administrator asks for her consent." },
   { id: "choi", name: "Choi Young-ho", email: "choi@example.com", hue: 38, story: "Treasurer of Grace Church. Giving to the building fund is private; members see only their own." },
   { id: "admin", name: "Ara Shin", email: "admin@example.com", hue: 0, story: "Bank administrator. Investigates flagged transactions; clients’ personal details stay masked without their consent." },
 ];
@@ -375,13 +376,50 @@ function demoHash(uid: string) {
   return h;
 }
 
+const agoFrom = (now: number) => (d: number, h = 10) => {
+  const t = new Date(now - d * DAY);
+  t.setHours(h, (d * 7) % 60, 0, 0);
+  return t.getTime();
+};
+
+/**
+ * The example data the bank starts with and "Reset demo data" puts back:
+ * the people, groups and history of `seedBase`, plus the case shown in the
+ * demonstration. The club gets a payer; Ji-ho's router splits his salary
+ * only and sends ₩30,000 of it to the club number, which splits it again;
+ * Ji-ho has flagged a purchase by the payer, the administrator is reviewing
+ * it and has asked the payer for consent.
+ */
 export function seed(): Bank {
-  const now = Date.now();
-  const ago = (d: number, h = 10) => {
-    const t = new Date(now - d * DAY);
-    t.setHours(h, (d * 7) % 60, 0, 0);
-    return t.getTime();
-  };
+  const s = seedBase();
+  const ago = agoFrom(Date.now());
+  const payer = s.groups.find((g) => g.id === "g-club")?.members.find((m) => m.user === "seoyeon");
+  if (payer) payer.role = "payer";
+
+  const rt: Router = { id: "rt-jiho", owner: "jiho", no: makeNo("router"), rest: "sp-jiho", scope: "salary", rules: [{ to: "rt-club", mode: "fixed", value: 30000 }] };
+  stampVersion(rt, ago(120));
+  s.routers.push(rt);
+  for (let k = 2; k >= 0; k--) deposit(s, rt.id, 2600000, "Hangang Logistics", "Salary", "jiho", ago(k * 30 + 11, 9), true);
+
+  const gear = pay(s, "club-mat", "Trail Gear Co", 45000, "seoyeon", "Headlamps for the night hike", ago(5), "equipment");
+  const why = "This is more than the club agreed to spend on gear.";
+  s.flags.push({
+    id: "f-demo", tx: gear.id, reporter: "jiho", reason: why, ts: ago(3), state: "review",
+    history: [
+      { ts: ago(3), by: "jiho", state: "open", note: why },
+      { ts: ago(2), by: "admin", state: "review", note: "Checking the purchase against the club's budget." },
+    ],
+  });
+  // Unanswered, a request counts as denied after 7 days: this one is a day old when the data is reset.
+  s.consents.push({ id: "c-demo", flag: "f-demo", subject: "seoyeon", admin: "admin", state: "pending", ts: ago(1), reason: "To confirm with you who approved this purchase." });
+
+  s.tx.sort((a, b) => a.ts - b.ts);
+  return s;
+}
+
+/** The example people, groups and three months of history, without the demonstration's case. */
+export function seedBase(): Bank {
+  const ago = agoFrom(Date.now());
   let r = 11;
   const rand = (min: number, max: number) => {
     r = (r * 9301 + 49297) % 233280;

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { BLOCK_MS, CONSENT_MS, DEMO_PASSWORD, SESSION_MS, View, maskEmail, maskName, seed, type Bank } from "@/lib/bank/core";
+import { BLOCK_MS, CONSENT_MS, DEMO_PASSWORD, SESSION_MS, View, maskEmail, maskName, seedBase as seed, type Bank } from "@/lib/bank/core";
 import { sha256 } from "@/lib/bank/hash";
 import * as ops from "@/lib/bank/ops";
 import { project } from "@/lib/bank/project";

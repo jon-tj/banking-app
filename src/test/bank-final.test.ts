@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { CONSENT_ANSWER_MS, DAY, PAY_CATEGORIES, View, consentState, seed, type Bank } from "@/lib/bank/core";
+import { CONSENT_ANSWER_MS, DAY, PAY_CATEGORIES, View, consentState, seedBase as seed, type Bank } from "@/lib/bank/core";
 import * as ops from "@/lib/bank/ops";
 import { project } from "@/lib/bank/project";
 import { parseOp, runOp } from "@/lib/bank/run";

@@ -7,6 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server
 import { SESSION_MS, seed, type Bank } from "./core";
 import { sha256 } from "./hash";
 import "./passwords.server";
+import { resetKeeping } from "./selftest";
 import { bankStore, type Backend, type Snapshot } from "./storage";
 
 const COOKIE = "fbd_session";
@@ -50,7 +51,7 @@ export const mutateBank = store.mutateBank;
 
 export async function resetBankData() {
   await mutateBank((bank) => {
-    Object.assign(bank, seed());
+    resetKeeping(bank, seed()); // a self-test that is running keeps its rows
     return { save: true, result: null };
   });
 }

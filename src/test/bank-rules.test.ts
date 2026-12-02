@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { View, deposit, seed, splitPlan, type Bank } from "@/lib/bank/core";
+import { View, deposit, seedBase as seed, splitPlan, type Bank } from "@/lib/bank/core";
 
 const as = (s: Bank, me: string) => new View({ ...s, me });
 

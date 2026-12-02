@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { DEMO_PASSWORD, seed, type Bank } from "@/lib/bank/core";
+import { DEMO_PASSWORD, seedBase as seed, type Bank } from "@/lib/bank/core";
 import * as ops from "@/lib/bank/ops";
 import { legacyHash, scryptPasswords } from "@/lib/bank/passwords.server";
 import { project } from "@/lib/bank/project";

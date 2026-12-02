@@ -25,23 +25,57 @@ export type Facts = { balances: Record<string, number>; transfers: number; payme
 
 const mine = (id: string | undefined) => !!id && id.startsWith(ST);
 
+const LISTS = ["users", "accounts", "groups", "routers", "tx", "flags", "consents", "log", "access"] as const;
+
+/** The rows the self-test created. */
+function own(s: Bank) {
+  const tx = s.tx.filter((t) => mine(t.actor) || mine(t.from) || mine(t.to));
+  const gone = new Set(tx.map((t) => t.id));
+  const flags = s.flags.filter((f) => gone.has(f.tx) || mine(f.reporter));
+  const flagged = new Set(flags.map((f) => f.id));
+  return {
+    users: s.users.filter((u) => mine(u.id)),
+    accounts: s.accounts.filter((a) => mine(a.id) || mine(a.owner) || mine(a.group)),
+    groups: s.groups.filter((g) => mine(g.id) || mine(g.owner)),
+    routers: s.routers.filter((r) => mine(r.id) || mine(r.owner) || mine(r.group)),
+    tx, flags,
+    consents: s.consents.filter((c) => flagged.has(c.flag) || mine(c.subject)),
+    log: s.log.filter((l) => mine(l.actor) || mine(l.group)),
+    access: s.access.filter((a) => flagged.has(a.flag) || mine(a.subject)),
+  };
+}
+
 /** Remove everything the self-test created. Says whether anything was there. */
 export function clean(s: Bank): boolean {
-  const size = () => s.users.length + s.accounts.length + s.groups.length + s.routers.length + s.tx.length + s.flags.length + s.consents.length + s.log.length + s.access.length;
-  const before = size();
-  const gone = new Set(s.tx.filter((t) => mine(t.actor) || mine(t.from) || mine(t.to)).map((t) => t.id));
-  const flags = new Set(s.flags.filter((f) => gone.has(f.tx) || mine(f.reporter)).map((f) => f.id));
-  s.consents = s.consents.filter((c) => !flags.has(c.flag) && !mine(c.subject));
-  s.access = s.access.filter((a) => !flags.has(a.flag) && !mine(a.subject));
-  s.flags = s.flags.filter((f) => !flags.has(f.id));
-  s.tx = s.tx.filter((t) => !gone.has(t.id));
-  s.log = s.log.filter((l) => !mine(l.actor) && !mine(l.group));
-  s.routers = s.routers.filter((r) => !mine(r.id) && !mine(r.owner) && !mine(r.group));
-  s.accounts = s.accounts.filter((a) => !mine(a.id) && !mine(a.owner) && !mine(a.group));
-  s.groups = s.groups.filter((g) => !mine(g.id) && !mine(g.owner));
-  for (const g of s.groups) g.members = g.members.filter((m) => !mine(m.user));
-  s.users = s.users.filter((u) => !mine(u.id));
-  return size() !== before;
+  const o = own(s);
+  let found = false;
+  for (const k of LISTS) {
+    const drop = new Set<unknown>(o[k]);
+    if (drop.size) found = true;
+    (s[k] as unknown[]) = (s[k] as unknown[]).filter((x) => !drop.has(x));
+  }
+  return found;
+}
+
+/**
+ * "Reset demo data": everything becomes `fresh`, except what the self-test
+ * holds at that moment, which stays as it is. Transaction numbers keep
+ * counting upwards so a kept row never shares an id with a new one.
+ */
+export function resetKeeping(s: Bank, fresh: Bank): void {
+  const o = own(s);
+  const seq = Math.max(s.seq, fresh.seq);
+  Object.assign(s, fresh);
+  s.seq = seq;
+  const used = new Set(s.tx.map((t) => t.id));
+  for (const t of o.tx) {
+    if (!used.has(t.id)) continue;
+    const id = "t" + (s.seq += 1);
+    for (const f of o.flags) if (f.tx === t.id) f.tx = id;
+    for (const x of o.tx) if (x.via === t.id) x.via = id;
+    t.id = id;
+  }
+  for (const k of LISTS) (s[k] as unknown[]).push(...o[k]);
 }
 
 /** The test users, accounts and money one check starts from. Leftovers of an earlier run go first. */

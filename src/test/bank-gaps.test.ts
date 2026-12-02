@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { RULE_MAX, View, currentVersion, ruleActive, seed, type Bank, type Rule } from "@/lib/bank/core";
+import { RULE_MAX, View, currentVersion, ruleActive, seedBase as seed, type Bank, type Rule } from "@/lib/bank/core";
 import * as ops from "@/lib/bank/ops";
 import { project } from "@/lib/bank/project";
 import { parseOp, runOp } from "@/lib/bank/run";
