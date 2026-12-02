@@ -51,4 +51,3 @@ use the editor.
 - Rule changes go through `stampVersion` (every save, offered rule and new router adds an immutable version); `routeIn` stamps each split with it (`rv`) and re-splits a share sent to a group router once, never deeper. Why: AC-05.10 and AC-05.12.
 - Pages read with `useAuthed()`/`useBank()` and change with `useAct()` from `store.ts`. Why: keeps the cached view in step with the server.
 - Screens use the class-based styles in the `@layer components` block of `src/styles.css` (tokens `--ink`, `--brand`, `--owt`, ...), not ad-hoc Tailwind colors. Why: keeps the demo's look consistent.
-- `docs/AC_COVERAGE.md` (one row per acceptance criterion) and `docs/ARCHITECTURE.md` (tables, server functions, operations) are updated in the same change as a test, table, constraint, server function or operation. Why: the user asked for them as the record of what is tested and how the app is built.
