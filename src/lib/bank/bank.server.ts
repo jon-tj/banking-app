@@ -6,6 +6,7 @@ import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server
 
 import { SESSION_MS, seed, type Bank } from "./core";
 import { sha256 } from "./hash";
+import "./passwords.server";
 import { bankStore, type Backend, type Snapshot } from "./storage";
 
 const COOKIE = "fbd_session";

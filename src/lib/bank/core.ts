@@ -1,4 +1,4 @@
-import { hashPassword, newSalt } from "./hash";
+import { passwords } from "./passwords";
 
 /* FBD Bank domain model: personal accounts, groups that hold one-way transfer
    (OWT) accounts, and routers. Pure logic only; no browser APIs at module scope. */
@@ -90,8 +90,8 @@ export type User = {
   hue: number;
   created?: boolean | undefined;
   admin?: boolean | undefined;
-  salt?: string | undefined;
-  hash?: string | undefined; // salted hash; the password itself is never stored
+  salt?: string | undefined; // only on users still stored in the old format
+  hash?: string | undefined; // "scrypt$<salt>$<hash>"; the password itself is never stored
   fails?: number | undefined; // consecutive failed logins
   blockedUntil?: number | undefined;
 };
@@ -367,6 +367,14 @@ export function pay(s: Bank, from: string, payee: string, amount: number, actor:
 
 /* ---------- seed data ---------- */
 
+// Hashing is slow on purpose, so each example user's hash (own salt) is made once and reused when the example data is put back.
+const demoHashes = new Map<string, string>();
+function demoHash(uid: string) {
+  let h = demoHashes.get(uid);
+  if (!h) demoHashes.set(uid, (h = passwords().hash(DEMO_PASSWORD)));
+  return h;
+}
+
 export function seed(): Bank {
   const now = Date.now();
   const ago = (d: number, h = 10) => {
@@ -399,10 +407,7 @@ export function seed(): Bank {
     flags: [], consents: [], log: [], access: [], attempts: [],
   };
   // Every example user has the same demo password, stored only as a salted hash.
-  for (const u of s.users) {
-    u.salt = newSalt();
-    u.hash = hashPassword(DEMO_PASSWORD, u.salt);
-  }
+  for (const u of s.users) u.hash = demoHash(u.id);
 
   const acc = (id: string, type: AccountType, extra: { owner?: string; group?: string; name: string }) =>
     s.accounts.push({ id, type, no: makeNo(type), created: ago(120), ...extra });

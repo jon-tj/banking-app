@@ -11,7 +11,7 @@ import {
   type Account, type AccountType, type Bank, type FlagOutcome, type Group, type MemberRole, type Router, type RouterScope, type Rule,
   type TemplateKey, type Visibility,
 } from "./core";
-import { hashPassword, newSalt } from "./hash";
+import { isCurrentFormat, passwords } from "./passwords";
 
 const as = (s: Bank, uid: string) => new View({ ...s, me: uid });
 const log = (s: Bank, actor: string, text: string, group?: string) => {
@@ -51,8 +51,7 @@ export function register(s: Bank, id: string, fullName: string, emailIn: string,
   if (s.users.some((u) => u.email.toLowerCase() === email)) return "A user with this e-mail already exists.";
   const bad = passwordProblem(pw);
   if (bad) return bad;
-  const salt = newSalt();
-  s.users.push({ id, name: n, email, hue: Math.floor(Math.random() * 360), created: true, salt, hash: hashPassword(pw, salt) });
+  s.users.push({ id, name: n, email, hue: Math.floor(Math.random() * 360), created: true, hash: passwords().hash(pw) });
   s.me = id;
   s.lastSeen = now;
   log(s, id, "Registered");
@@ -74,7 +73,7 @@ export function login(s: Bank, emailIn: string, pw: string, now = Date.now()): s
     rec(false, "blocked");
     return blockedMsg(u.blockedUntil);
   }
-  if (!u || !u.salt || hashPassword(pw, u.salt) !== u.hash) {
+  if (!u || !passwords().verify(pw, u)) {
     rec(false);
     if (u) {
       u.fails = (u.fails ?? 0) + 1;
@@ -87,6 +86,11 @@ export function login(s: Bank, emailIn: string, pw: string, now = Date.now()): s
     return LOGIN_FAILED;
   }
   rec(true);
+  // A password still stored in the old format is stored again in the current one.
+  if (!isCurrentFormat(u)) {
+    u.hash = passwords().hash(pw);
+    delete u.salt;
+  }
   u.fails = 0;
   delete u.blockedUntil;
   s.me = u.id;

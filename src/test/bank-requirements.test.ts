@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { BLOCK_MS, CONSENT_MS, DEMO_PASSWORD, SESSION_MS, View, maskEmail, maskName, seed, type Bank } from "@/lib/bank/core";
-import { hashPassword, sha256 } from "@/lib/bank/hash";
+import { sha256 } from "@/lib/bank/hash";
 import * as ops from "@/lib/bank/ops";
 import { project } from "@/lib/bank/project";
 
@@ -21,7 +21,6 @@ describe("FR-01 register", () => {
     const [a, b] = [s.users.find((u) => u.id === "u1")!, s.users.find((u) => u.id === "u2")!];
     expect(JSON.stringify(s.users)).not.toContain("abcd1234");
     expect(a.hash).not.toBe(b.hash);
-    expect(a.hash).toBe(hashPassword("abcd1234", a.salt!));
   });
   it("creates a user and logs them in (AC-01.1), rejects duplicates and weak input (AC-01.2 to 01.4)", () => {
     const s = seed();

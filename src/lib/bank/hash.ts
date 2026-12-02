@@ -1,5 +1,4 @@
-/* Synchronous SHA-256 and salted password hashing. Kept dependency-free so the
-   same code runs in the browser, on a server and in tests. */
+/* Synchronous SHA-256, dependency-free. Passwords are hashed in passwords.server.ts. */
 
 const frac = (x: number) => ((x - Math.floor(x)) * 0x100000000) >>> 0;
 const primes: number[] = [];
@@ -41,17 +40,4 @@ export function sha256(msg: string): string {
     [a, b, c, d, e, f, g, hh].forEach((x, j) => { h[j] = (h[j]! + x) >>> 0; });
   }
   return h.map((x) => x.toString(16).padStart(8, "0")).join("");
-}
-
-export function newSalt(): string {
-  const b = new Uint8Array(16);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-}
-
-/** Salted, stretched hash; the plain password is never stored. */
-export function hashPassword(pw: string, salt: string): string {
-  let h = sha256(salt + pw);
-  for (let i = 0; i < 200; i++) h = sha256(salt + h);
-  return h;
 }

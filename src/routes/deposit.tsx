@@ -29,7 +29,7 @@ function DepositForm({ v, pre }: { v: View; pre: string | undefined }) {
   const [payer, setPayer] = useState("Hanbit Design");
   const [memo, setMemo] = useState("Salary");
   const [amount, setAmount] = useState("3,000,000");
-  const [salary, setSalary] = useState(true);
+  const [salary, setSalary] = useState(false); // ticking it is the client's own choice (AC-05.11)
 
   const t = v.target(toId);
   const toRouter = isRouter(t);
