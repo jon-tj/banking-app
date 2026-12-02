@@ -36,7 +36,7 @@ export function Header() {
   const me = v ? v.user(v.me) : undefined;
   const admin = !!me?.admin;
   const onHome = HOME_PATHS.some((p) => path.startsWith(p));
-  const tab = (to: "/home" | "/transfer" | "/pay" | "/deposit" | "/router" | "/admin", ic: IconName, text: string) => (
+  const tab = (to: "/home" | "/transfer" | "/pay" | "/deposit" | "/router" | "/admin" | "/selftest", ic: IconName, text: string) => (
     <Link to={to} className={(to === "/home" ? onHome : path.startsWith(to)) ? "active" : ""}>
       <Icon name={ic} /><span>{text}</span>
     </Link>
@@ -66,7 +66,7 @@ export function Header() {
       {v && me && (
         <>
           <nav className="tabs">
-            {admin ? tab("/admin", "shield", "Administration") : (
+            {admin ? <>{tab("/admin", "shield", "Administration")}{tab("/selftest", "check", "Self-test")}</> : (
               <>
                 {tab("/home", "home", "Accounts")}
                 {tab("/transfer", "arrows", "Transfer")}

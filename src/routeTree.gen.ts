@@ -17,6 +17,7 @@ import { Route as NewRouteImport } from './routes/new'
 import { Route as PayRouteImport } from './routes/pay'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RouterRouteImport } from './routes/router'
+import { Route as SelftestRouteImport } from './routes/selftest'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TransferRouteImport } from './routes/transfer'
@@ -65,6 +66,11 @@ const RouterRoute = RouterRouteImport.update({
   path: '/router',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SelftestRoute = SelftestRouteImport.update({
+  id: '/selftest',
+  path: '/selftest',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SetupRoute = SetupRouteImport.update({
   id: '/setup',
   path: '/setup',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/pay': typeof PayRoute
   '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
+  '/selftest': typeof SelftestRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/transfer': typeof TransferRoute
@@ -127,6 +134,7 @@ export interface FileRoutesByTo {
   '/pay': typeof PayRoute
   '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
+  '/selftest': typeof SelftestRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/transfer': typeof TransferRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   '/pay': typeof PayRoute
   '/reports': typeof ReportsRoute
   '/router': typeof RouterRoute
+  '/selftest': typeof SelftestRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/transfer': typeof TransferRoute
@@ -164,6 +173,7 @@ export interface FileRouteTypes {
     | '/pay'
     | '/reports'
     | '/router'
+    | '/selftest'
     | '/setup'
     | '/signup'
     | '/transfer'
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
     | '/pay'
     | '/reports'
     | '/router'
+    | '/selftest'
     | '/setup'
     | '/signup'
     | '/transfer'
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | '/pay'
     | '/reports'
     | '/router'
+    | '/selftest'
     | '/setup'
     | '/signup'
     | '/transfer'
@@ -216,6 +228,7 @@ export interface RootRouteChildren {
   PayRoute: typeof PayRoute
   ReportsRoute: typeof ReportsRoute
   RouterRoute: typeof RouterRoute
+  SelftestRoute: typeof SelftestRoute
   SetupRoute: typeof SetupRoute
   SignupRoute: typeof SignupRoute
   TransferRoute: typeof TransferRoute
@@ -283,6 +296,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RouterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/selftest': {
+      id: '/selftest'
+      path: '/selftest'
+      fullPath: '/selftest'
+      preLoaderRoute: typeof SelftestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/setup': {
       id: '/setup'
       path: '/setup'
@@ -344,6 +364,7 @@ const rootRouteChildren: RootRouteChildren = {
   PayRoute: PayRoute,
   ReportsRoute: ReportsRoute,
   RouterRoute: RouterRoute,
+  SelftestRoute: SelftestRoute,
   SetupRoute: SetupRoute,
   SignupRoute: SignupRoute,
   TransferRoute: TransferRoute,
