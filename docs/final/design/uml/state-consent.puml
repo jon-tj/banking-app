@@ -1,0 +1,12 @@
+@startuml
+!include _style.iuml
+[*] --> Pending : requestConsent(reason)\n[flag under review; client is reporter or actor]
+Pending --> Granted : decideConsent(grant)\n[by the client, within 7 days]
+Pending --> Denied : decideConsent(deny)
+Pending --> Denied : when now > requested + 7 days\n(derived, nothing written)
+Granted --> Revoked : revokeConsent
+Granted --> Expired : when now >= expires_at (72 h)\n(derived)
+Denied --> [*]
+Revoked --> [*]
+Expired --> [*]
+@enduml

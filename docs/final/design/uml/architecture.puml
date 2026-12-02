@@ -1,0 +1,20 @@
+@startuml
+!include _style.iuml
+skinparam linetype polyline
+node "Client device" {
+  [Web browser\nReact pages (TanStack Router)\nno business rules] as B
+}
+cloud "Lovable hosting (HTTPS)" {
+  component "TanStack Start server\nserver functions: getBank, bankOp,\nbankLogin, bankRegister, bankLogout,\nbankDetails, bankReset" as SF
+  component "Domain core (pure TypeScript)\nregistry.ts: 25 validated operations\nops.ts / core.ts: business rules\nproject.ts: per-user view" as CORE
+  component "Storage adapter\nbank.server.ts, storage.ts\nloadBank / mutateBank" as ST
+}
+cloud "Lovable Cloud (PostgreSQL)" {
+  database "16 tables bank_*\nfunctions bank_load, bank_apply\nRLS on, no policies:\nclosed to browsers" as DB
+}
+B --> SF : HTTPS + cookie fbd_session\n(httpOnly, secure)
+SF --> CORE : session user, parsed arguments
+CORE --> ST : operation on a Bank object
+ST --> DB : service role only
+SF --> B : projection for the user only
+@enduml

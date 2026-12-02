@@ -1,3 +1,4 @@
+> **Final submission (December 2, 2026)** — live system: https://nest-crew-moneyflow.lovable.app · generated application: [pp/](app) · final report, presentation and final prompt: [docs/final/deliverables/](docs/final/deliverables) · report sources and evidence: [docs/final/](docs/final)
 # Banking App
 
 This is a simple demo application to get comfortable working with the SDLC in engineering software.

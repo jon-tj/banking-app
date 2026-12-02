@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client / member" as A
+boundary GroupPage
+control "getBank" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> GroupPage : project(bank, user): only own accounts and groups
+GroupPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : private group, contributor: others' entries without actor and source
+C -> O : page: filter period, money in / money out, counterparty
+C -> O : contributions ranked by total, ties by earliest
+C -> DB : bank_apply (only if changed and accepted)
+C --> GroupPage : result
+@enduml

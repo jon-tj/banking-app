@@ -1,0 +1,18 @@
+@startuml
+!include _style.iuml
+[*] --> Invited : invite(email, role)
+Invited --> Active : answerInvite(accept[, withRule])
+Invited --> Declined : answerInvite(decline)
+Invited --> [*] : removeMember\n(invitation withdrawn)
+Active --> Left : leaveGroup
+Active --> Removed : removeMember [by owner]
+Declined --> Invited : invite (again)
+Left --> Invited : invite (again)
+Removed --> Invited : invite (again)
+Active : role = payer | contributor (setRole)
+note right of Active
+  Only Active members see the group (DR-07).
+  Rules targeting the group from other routers
+  are inactive outside Active (DR-05).
+end note
+@enduml

@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client" as A
+boundary SetupPage
+control "bankOp(createGroup)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> SetupPage : template, name, visibility, partner+share | budgets
+SetupPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : Club: budgets sum to 100; accounts + group router + rules
+C -> O : Couple: partner registered, share 1-100; invitation with offered rule
+C -> O : any failure: nothing is saved (one mutateBank call)
+C -> DB : bank_apply (only if changed and accepted)
+C --> SetupPage : result
+@enduml

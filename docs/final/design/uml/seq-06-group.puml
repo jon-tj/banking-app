@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Group owner / invitee" as A
+boundary GroupSettingsPage
+control "bankOp(invite | answerInvite | setRole | ...)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> GroupSettingsPage : invite: owner only; registered user; state -> invited
+GroupSettingsPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : answerInvite(accept, withRule): active, offered rule added in the same step
+C -> O : leave / remove: state left | removed; rules to the group inactive
+C -> O : every change -> change log entry
+C -> DB : bank_apply (only if changed and accepted)
+C --> GroupSettingsPage : result
+@enduml

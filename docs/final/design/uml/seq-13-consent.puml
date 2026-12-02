@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Administrator / client" as A
+boundary ReportsPage
+control "bankOp(requestConsent | decideConsent) / bankDetails" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> ReportsPage : request: flag under review, client is reporter or actor, reason
+ReportsPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : client grants (expires in 72 h) or denies; no answer in 7 days = denied
+C -> O : bankDetails: valid consent now? -> unmasked + access log; else masked
+C -> O : client may revoke at any time
+C -> DB : bank_apply (only if changed and accepted)
+C --> ReportsPage : result
+@enduml

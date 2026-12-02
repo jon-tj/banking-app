@@ -1,0 +1,19 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client" as A
+boundary LoginPage
+control "bankLogin" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> LoginPage : e-mail, password
+LoginPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : login: blocked_until > now? -> refuse, say when
+C -> O : wrong or unknown -> same message; fails+1; at 5: block 24 h
+C -> O : correct -> fails 0; record attempt; open session
+C -> O : later requests: last_seen older than 30 min -> session ended
+C -> O : log out: bankLogout deletes session and cookie
+C -> DB : bank_apply (only if changed and accepted)
+C --> LoginPage : result
+@enduml

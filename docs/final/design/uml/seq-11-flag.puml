@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client / member" as A
+boundary AccountPage
+control "bankOp(flagTx)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> AccountPage : transaction, reason
+AccountPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : owner of the account, active member of its group, or administrator?
+C -> O : no other open flag on it?
+C -> O : record flag (open); owner sees state only, not the reporter
+C -> DB : bank_apply (only if changed and accepted)
+C --> AccountPage : result
+@enduml

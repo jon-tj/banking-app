@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client" as A
+boundary DepositPage
+control "bankOp(deposit)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> DepositPage : target, amount, sender, salary?
+DepositPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : target is own spending account or own router
+C -> O : record deposit
+C -> O : router: splitPlan(amount, salary) -> one transfer per share, actor = client, via = deposit, version recorded
+C -> DB : bank_apply (only if changed and accepted)
+C --> DepositPage : result
+@enduml

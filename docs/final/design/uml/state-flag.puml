@@ -1,0 +1,8 @@
+@startuml
+!include _style.iuml
+[*] --> Open : flagTx(reason)\n[owner, active member or administrator]
+Open --> UnderReview : moveFlag(review, note)\n[administrator]
+UnderReview --> Resolved : moveFlag(confirmed | rejected, note)
+Resolved : outcome = confirmed | rejected
+Resolved : kept on record, moves no money
+@enduml

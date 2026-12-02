@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Administrator" as A
+boundary AdminPage
+control "bankOp(moveFlag)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> AdminPage : search by period, user (names masked)
+AdminPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : open -> review -> resolved (confirmed | rejected)
+C -> O : note required at each step
+C -> O : record step; reporter sees it under Reports
+C -> DB : bank_apply (only if changed and accepted)
+C --> AdminPage : result
+@enduml

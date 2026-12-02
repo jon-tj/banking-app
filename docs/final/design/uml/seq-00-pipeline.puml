@@ -1,0 +1,36 @@
+@startuml
+!include _style.iuml
+autonumber
+actor User
+boundary Page
+control "bankOp\n(server function)" as SF
+control "runOp" as RUN
+control "mutateBank" as MUT
+control "ops.<operation>" as OPS
+database "PostgreSQL" as DB
+User -> Page : action
+Page -> SF : bankOp(name, args) + cookie
+SF -> RUN : session user, op
+RUN -> RUN : session valid? (last_seen ≤ 30 min)\nparse arguments (zod)
+RUN -> MUT : operation as a function of Bank
+loop until the write succeeds (at most 60 tries)
+  MUT -> DB : bank_load()
+  DB --> MUT : all tables + version v
+  MUT -> OPS : run on the Bank object
+  OPS --> MUT : "" (ok) or reason; changed Bank
+  alt rejected
+    MUT --> RUN : reason (nothing written)
+  else accepted
+    MUT -> DB : bank_apply(v, changed rows)
+    alt version still v
+      DB --> MUT : true (one transaction, version v+1)
+    else another change committed first
+      DB --> MUT : false -> wait briefly, retry on fresh data
+    end
+  end
+end
+RUN --> SF : "" or reason
+SF --> Page : result
+Page -> SF : getBank()
+SF --> Page : project(bank, user)
+@enduml

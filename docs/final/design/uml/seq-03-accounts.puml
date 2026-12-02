@@ -1,0 +1,16 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client" as A
+boundary HomePage
+control "bankOp(openAccount | renameAccount | closeAccount)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> HomePage : open: new number, balance 0
+HomePage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : close: balance 0, no router target, no open flag
+C -> O : reject with the unmet condition
+C -> DB : bank_apply (only if changed and accepted)
+C --> HomePage : result
+@enduml

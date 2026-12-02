@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client" as A
+boundary RouterPage
+control "bankOp(saveRouter)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> RouterPage : rules, remainder, scope
+RouterPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : each target allowed? at most 10 rules; values valid
+C -> O : stamp new version (n+1, time)
+C -> O : preview: splitPlan on the page's data (no change)
+C -> DB : bank_apply (only if changed and accepted)
+C --> RouterPage : result
+@enduml

@@ -1,0 +1,17 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Client / owner / payer" as A
+boundary PayPage
+control "bankOp(pay | withdraw)" as C
+control "ops / project" as O
+database "PostgreSQL" as DB
+A -> PayPage : source, payee, reference, amount, category
+PayPage -> C : request + session cookie
+C -> DB : load (bank_load)
+C -> O : savings? -> reject; group account: owner or payer and category required
+C -> O : balance >= amount? else reject
+C -> O : record payment (withdrawal = payment to self, own spending account only)
+C -> DB : bank_apply (only if changed and accepted)
+C --> PayPage : result
+@enduml

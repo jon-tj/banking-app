@@ -1,0 +1,60 @@
+@startuml
+!include _style.iuml
+left to right direction
+skinparam linetype polyline
+skinparam nodesep 12
+skinparam ranksep 60
+actor Visitor
+actor Client
+actor "Group owner" as Owner
+actor "Group member" as Member
+actor Payer
+actor Administrator as Admin
+Owner -up-|> Client
+Member -up-|> Client
+Payer -up-|> Member
+rectangle "FBD Bank" {
+  usecase "UC-01 Register User" as UC01
+  usecase "UC-02 Log In and Log Out" as UC02
+  usecase "UC-03 Manage Personal Accounts" as UC03
+  usecase "UC-04 Set Up Group from Template" as UC04
+  usecase "UC-05 Manage Router" as UC05
+  usecase "UC-06 Manage Group" as UC06
+  usecase "UC-07 Transfer Funds" as UC07
+  usecase "UC-08 Deposit Funds" as UC08
+  usecase "UC-09 Make Payment or Withdrawal" as UC09
+  usecase "UC-10 View History and Contributions" as UC10
+  usecase "UC-11 Flag Unauthorised Transaction" as UC11
+  usecase "UC-12 Investigate Transactions" as UC12
+  usecase "UC-13 Manage Data-Access Consent" as UC13
+  usecase "INC-01 Validate Money Movement" as INC01
+  usecase "EXT-01 Split Amount by Router" as EXT01
+  usecase "INC-03 Apply Contribution Visibility" as INC03
+}
+Visitor -- UC01
+Client -- UC02
+Client -- UC03
+Client -- UC04
+Client -- UC05
+Client -- UC07
+Client -- UC08
+Client -- UC09
+Client -- UC10
+Client -- UC11
+Client -- UC13
+Owner -- UC06
+Member -- UC06
+UC02 -- Admin
+UC12 -- Admin
+UC13 -- Admin
+UC07 ..> INC01 : <<include>>
+UC08 ..> INC01 : <<include>>
+UC09 ..> INC01 : <<include>>
+EXT01 ..> UC07 : <<extend>>\n[destination is a router]
+EXT01 ..> UC08 : <<extend>>\n[destination is a router]
+UC10 ..> INC03 : <<include>>
+note right of UC09
+  Paying from a group account:
+  Group owner or Payer only
+end note
+@enduml

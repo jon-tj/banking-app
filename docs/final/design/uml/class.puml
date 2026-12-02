@@ -1,0 +1,104 @@
+@startuml
+!include _style.iuml
+top to bottom direction
+skinparam nodesep 25
+skinparam ranksep 40
+package "Boundary (pages, src/routes)" as BND {
+  class LoginPage <<boundary>>
+  class SignupPage <<boundary>>
+  class HomePage <<boundary>>
+  class AccountPage <<boundary>>
+  class NewAccountPage <<boundary>>
+  class TransferPage <<boundary>>
+  class DepositPage <<boundary>>
+  class PayPage <<boundary>>
+  class RouterPage <<boundary>>
+  class SetupPage <<boundary>>
+  class GroupPage <<boundary>>
+  class GroupSettingsPage <<boundary>>
+  class GroupRouterPage <<boundary>>
+  class ReportsPage <<boundary>>
+  class AdminPage <<boundary>>
+}
+package "Control (server)" {
+  class ServerFunctions <<control>> {
+    +getBank(): Bank
+    +bankOp(name, args): string
+    +bankLogin(email, password): string
+    +bankRegister(name, email, password): string
+    +bankLogout(): void
+    +bankDetails(flag, client): Details
+  }
+  class OperationRunner <<control>> {
+    +parseOp(input): Op
+    +runOp(session, op, mutate): string
+  }
+  class AccountOps <<control>> {
+    +openAccount() +renameAccount() +closeAccount()
+  }
+  class GroupOps <<control>> {
+    +createGroup() +invite() +answerInvite() +removeMember()
+    +setRole() +setVisibility() +addGroupAccount()
+    +leaveGroup() +dissolveGroup()
+  }
+  class RouterOps <<control>> {
+    +createRouter() +createGroupRouter() +addRule() +saveRouter()
+    -splitPlan() -routeIn()
+  }
+  class MoneyOps <<control>> {
+    +doTransfer() +doDeposit() +doPay() +doWithdraw()
+  }
+  class FlagConsentOps <<control>> {
+    +flagTx() +moveFlag() +requestConsent()
+    +decideConsent() +revokeConsent() +viewDetails()
+  }
+  class AuthOps <<control>> {
+    +register() +login() +logout() +sessionExpired()
+  }
+  class Projection <<control>> {
+    +project(bank, uid): Bank
+  }
+  class BankStore <<control>> {
+    +loadBank(): Bank
+    +mutateBank(fn): T
+  }
+}
+package "Entity (domain types, core.ts)" {
+  class Bank <<entity>>
+  class User <<entity>>
+  class Account <<entity>>
+  class Group <<entity>>
+  class Member <<entity>>
+  class Router <<entity>>
+  class Rule <<entity>>
+  class RouterVersion <<entity>>
+  class Tx <<entity>>
+  class Flag <<entity>>
+  class Consent <<entity>>
+  class View <<entity>>
+}
+BND ..> ServerFunctions : calls
+ServerFunctions ..> OperationRunner
+ServerFunctions ..> AuthOps
+ServerFunctions ..> Projection
+OperationRunner ..> BankStore
+OperationRunner ..> AccountOps
+OperationRunner ..> GroupOps
+OperationRunner ..> RouterOps
+OperationRunner ..> MoneyOps
+OperationRunner ..> FlagConsentOps
+MoneyOps ..> RouterOps : split
+AccountOps ..> View
+MoneyOps ..> View
+Bank "1" *-- "*" User
+Bank "1" *-- "*" Account
+Bank "1" *-- "*" Group
+Bank "1" *-- "*" Router
+Bank "1" *-- "*" Tx
+Bank "1" *-- "*" Flag
+Bank "1" *-- "*" Consent
+Group "1" *-- "*" Member
+Router "1" *-- "0..10" Rule
+Router "1" *-- "*" RouterVersion
+Tx "0..1" -- "*" Tx : via
+@enduml

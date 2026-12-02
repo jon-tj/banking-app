@@ -1,0 +1,119 @@
+@startuml
+!include _style.iuml
+skinparam linetype ortho
+entity bank_users {
+ * id : text <<PK>>
+ --
+ name, email, salt, hash
+ fails, blocked_until
+}
+entity bank_roles {
+ * user_id <<PK,FK>>
+ * role <<PK>>
+}
+entity bank_sessions {
+ * token_hash <<PK>>
+ --
+ user_id <<FK>>
+ last_seen
+}
+entity bank_login_attempts {
+ * id <<PK>>
+ --
+ email, ok, note, ts
+}
+entity bank_groups {
+ * id <<PK>>
+ --
+ name, template, visibility
+ owner <<FK>>, dissolved
+}
+entity bank_memberships {
+ * id <<PK>>
+ --
+ group_id <<FK>>, user_id <<FK>>
+ role, state, offer_mode, offer_value
+}
+entity bank_accounts {
+ * id <<PK>>
+ --
+ type, number, name, closed
+ owner <<FK>> | group_id <<FK>>
+}
+entity bank_routers {
+ * id <<PK>>
+ --
+ number, scope
+ owner <<FK>> | group_id <<FK>>
+ rest_id <<FK>>
+}
+entity bank_router_rules {
+ * id <<PK>>
+ --
+ router_id <<FK>>, pos
+ target <<FK>>, mode, value
+}
+entity bank_router_versions {
+ * id <<PK>>
+ --
+ router_id <<FK>>, n, ts
+ rest_id, scope, rules
+}
+entity bank_transactions {
+ * id <<PK>>
+ --
+ type, amount, ts
+ actor <<FK>>, from_id, to_id
+ via <<FK self>>, category
+ salary, router_version
+}
+entity bank_flags {
+ * id <<PK>>
+ --
+ tx_id <<FK>>, reporter <<FK>>
+ state, outcome, reason
+}
+entity bank_flag_notes {
+ * id <<PK>>
+ --
+ flag_id <<FK>>, by_user <<FK>>
+ state, note
+}
+entity bank_consents {
+ * id <<PK>>
+ --
+ flag_id <<FK>>, subject <<FK>>
+ admin_id <<FK>>, state
+ expires_at, reason
+}
+entity bank_audit_log {
+ * id <<PK>>
+ --
+ kind, actor <<FK>>, text
+ group_id, subject, flag_id
+}
+entity bank_version {
+ * id = 1 <<PK>>
+ --
+ version, seq
+}
+bank_users ||--o| bank_roles
+bank_users ||--o{ bank_sessions
+bank_users ||--o{ bank_memberships
+bank_groups ||--o{ bank_memberships
+bank_users |o--o{ bank_accounts : owns
+bank_groups |o--o{ bank_accounts : holds
+bank_users |o--o| bank_routers : personal
+bank_groups |o--o| bank_routers : group
+bank_routers }o--|| bank_accounts : remainder
+bank_routers ||--o{ bank_router_rules
+bank_routers ||--o{ bank_router_versions
+bank_router_rules }o--o| bank_routers : target (AC-05.12)
+bank_accounts |o--o{ bank_transactions : from/to
+bank_transactions |o--o{ bank_transactions : via
+bank_users ||--o{ bank_transactions : actor
+bank_transactions ||--o{ bank_flags
+bank_flags ||--o{ bank_flag_notes
+bank_flags ||--o{ bank_consents
+bank_users ||--o{ bank_audit_log
+@enduml
