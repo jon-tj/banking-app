@@ -6,7 +6,8 @@ import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server
 
 import { SESSION_MS, seed, type Bank } from "./core";
 import { sha256 } from "./hash";
-import "./passwords.server";
+import { setPasswords } from "./passwords";
+import { scryptPasswords } from "./passwords.server";
 import { resetKeeping } from "./selftest";
 import { bankStore, type Backend, type Snapshot } from "./storage";
 
@@ -24,6 +25,9 @@ async function db() {
    come from bank_roles, never from the user rows. */
 const backend: Backend = {
   async load() {
+    // Plugged in here, by a call, on the way every request takes: the production
+    // build drops an import that is there only for its side effect.
+    setPasswords(scryptPasswords);
     const { data, error } = await (await db()).rpc("bank_load");
     if (error) throw new Error("Could not read the bank");
     const snap = data as unknown as Omit<Snapshot, "version"> & { version: number | null };
