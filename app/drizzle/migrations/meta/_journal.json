@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796125475544,
+      "tag": "0000_create_bank_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796147694114,
+      "tag": "0001_bank_tables_per_collection",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796151063676,
+      "tag": "0002_router_versions_scope_offers_consent_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796177860314,
+      "tag": "0003_functions_service_role_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796178956268,
+      "tag": "0004_harden_bank_tables",
+      "breakpoints": true
+    }
+  ]
+}
